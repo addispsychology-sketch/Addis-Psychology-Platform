@@ -751,7 +751,7 @@ function TrueFullscreenChat() {
                 {theme === 'white' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Palette size={18} />}
               </button>
 
-              <Link href={`/schedule/${selectedId}`} className="native-book-icon-btn" title={t('Book Live Consultation', 'ቀጠሮ ያዙ')}>
+              <Link href={`/schedule/${selectedId}`} className="native-book-icon-btn" title={t('Book appointment', 'ቀጠሮ ያዙ')}>
                 <Calendar size={18} />
               </Link>
 
