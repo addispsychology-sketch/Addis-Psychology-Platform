@@ -48,7 +48,7 @@ export default function Appointments() {
                     <div className="booking-status-badge-wrap">
                       <span className={`status ${a.status}`}>{statusLabel(a.status, t)}</span>
                       <span className="booking-medium-badge">
-                        {a.medium === 'online' ? '💻 ' + t('Online session', 'ቪዲዮ ውይይት') : '🏥 ' + t('In-person Office', 'በአካል ቀጠሮ')}
+                        {a.sessionKind==='live_call'?'◉ Live audio · 30 min':a.medium === 'online' ? '💻 ' + t('Online session', 'ቪዲዮ ውይይት') : '🏥 ' + t('In-person Office', 'በአካል ቀጠሮ')}
                       </span>
                     </div>
 

@@ -3,12 +3,15 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePlatform } from '@/components/Platform';
-import { Header, Footer, Flower } from '@/components/Shell';
+import { Header, Footer } from '@/components/Shell';
+import TherapySession from '@/components/TherapySession';
 import { getSupabase } from '@/lib/supabase';
 import { normalizePhone } from '@/lib/booking-validation';
+import { motion, useReducedMotion } from 'framer-motion';
 
 export default function OnboardingFlow() {
   const { t } = usePlatform();
+  const reduced=useReducedMotion();
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [concerns, setConcerns] = useState<string[]>([]);
@@ -87,9 +90,10 @@ export default function OnboardingFlow() {
       <Header />
 
       {/* ── HERO & ONBOARDING ── */}
-      <main className="home-layout">
+      <motion.main className="home-layout" initial={reduced?false:{opacity:1,y:16}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
         {/* Left: RawBlock Manifesto */}
         <section className="home-manifesto">
+          <div className="reference-welcome"><span className="reference-status-dot"/>{t('Welcome to your space','ወደ እርስዎ ቦታ እንኳን ደህና መጡ')}</div>
           <span className="eyebrow">{t('01 / YOUR SPACE TO BEGIN', '01 / መጀመሪያዎ')}</span>
           <h1>
             {t('You don’t have to', 'ሁሉንም ነገር')}<br />
@@ -111,6 +115,7 @@ export default function OnboardingFlow() {
               {t('Browse Chat Packages', 'የቻት ጥቅሎችን ይመልከቱ')}
             </Link>
           </div>
+          <div className="reference-hero-art"><Image src="/reference-connection.svg" alt="" width={580} height={390} priority/><span className="reference-art-caption">{t('A real connection. A little more room to grow.','እውነተኛ ግንኙነት። ለማደግ ተጨማሪ ቦታ።')}</span></div>
         </section>
 
         {/* Right: Focused Onboarding Card */}
@@ -272,9 +277,9 @@ export default function OnboardingFlow() {
           </form>
           <small>{t('Your selections stay private on your device.', 'ምርጫዎችዎ በግል ይቀመጣሉ፤ አይላኩም።')}</small>
         </section>
-      </main>
+      </motion.main>
 
-      {/* ── THE 4 ARTWORKS: AN EDITORIAL GALLERY ON MENTAL HEALTH REALITIES ── */}
+      {/* ── ONE COHESIVE ANIMATED THERAPY SESSION ── */}
       <section className="editorial-gallery-section">
         <div className="editorial-gallery-header">
           <div>
@@ -289,67 +294,7 @@ export default function OnboardingFlow() {
           </p>
         </div>
 
-        <div className="editorial-grid">
-          {/* Card 1: Solitude */}
-          <article className="editorial-card">
-            <div className="editorial-card-tag">{t('FIG. 01 / STILLNESS', 'ምስል 01 / ፀጥታ')}</div>
-            <div className="editorial-card-media">
-              <Image src="/img-seated.png" alt="Person sitting alone in reflection" width={320} height={280} unoptimized />
-            </div>
-            <div className="editorial-caption">
-              <div>
-                <strong>{t('Solitude & Weariness', 'ብቸኝነትና ድካም')}</strong>
-                <p>{t('When even getting through ordinary tasks feels heavy, taking a pause is an act of courage.', 'ቀላል የሚባሉ ነገሮች እንኳን ሲከብዱ፣ እረፍት መውሰድ የጥንካሬ ምልክት ነው።')}</p>
-              </div>
-              <Link href="/therapists">{t('Explore support →', 'ድጋፍ ፈልግ →')}</Link>
-            </div>
-          </article>
-
-          {/* Card 2: Tangled Overwhelm */}
-          <article className="editorial-card">
-            <div className="editorial-card-tag">{t('FIG. 02 / OVERWHELM', 'ምስል 02 / ውጥረት')}</div>
-            <div className="editorial-card-media">
-              <Image src="/img-overwhelmed.png" alt="Person holding head amid mental overwhelm" width={320} height={280} unoptimized />
-            </div>
-            <div className="editorial-caption">
-              <div>
-                <strong>{t('Anxiety & Mental Noise', 'ጭንቀትና የውስጥ ድምፅ')}</strong>
-                <p>{t('When worry spirals and thoughts tangle faster than you can sort them, our clinicians help you breathe.', 'ጭንቀት ሲበረታታና ሃሳቦች ሲዘበራረቁ፣ ባለሙያዎቻችን መረጋጋትን እንዲያገኙ ይረዱዎታል።')}</p>
-              </div>
-              <Link href="/therapists">{t('Find anxiety care →', 'የጭንቀት ድጋፍ →')}</Link>
-            </div>
-          </article>
-
-          {/* Card 3: Couples Distance */}
-          <article className="editorial-card dark-theme">
-            <div className="editorial-card-tag">{t('FIG. 03 / SILENCE', 'ምስል 03 / ዝምታ')}</div>
-            <div className="editorial-card-media">
-              <Image src="/img-couple.png" alt="Two people sitting apart in quiet darkness" width={320} height={280} unoptimized />
-            </div>
-            <div className="editorial-caption">
-              <div>
-                <strong>{t('Relationships & Distance', 'ግንኙነትና ርቀት')}</strong>
-                <p>{t('When silence grows between two people on the same sofa, guided conversation builds the bridge back.', 'በአንድ ሶፋ ላይ በዝምታ መራራቅ ሲፈጠር፣ የታገዘ ውይይት ድልድይ ይገነባል።')}</p>
-              </div>
-              <Link href="/therapists">{t('Couples counseling →', 'የጋብቻ ምክር →')}</Link>
-            </div>
-          </article>
-
-          {/* Card 4: The Unspoken */}
-          <article className="editorial-card">
-            <div className="editorial-card-tag">{t('FIG. 04 / SAFE HAVEN', 'ምስል 04 / መጠጊያ')}</div>
-            <div className="editorial-card-media">
-              <Image src="/img-unseen.png" alt="Person with brushstroke over eyes representing privacy and unspoken truth" width={320} height={280} unoptimized />
-            </div>
-            <div className="editorial-caption">
-              <div>
-                <strong>{t('The Unspoken Truths', 'ያልተነገሩ እውነታዎች')}</strong>
-                <p>{t('A confidential, judgment-free space to speak the truths you hold behind closed doors.', 'ከፍርድ ነጻ በሆነ ቦታ፣ በውስጥዎ የያዙትን ሚስጥር በነጻነት የሚናገሩበት አስተማማኝ ቦታ።')}</p>
-              </div>
-              <Link href="/chat">{t('Start with text chat →', 'በቻት ጀምር →')}</Link>
-            </div>
-          </article>
-        </div>
+        <TherapySession />
       </section>
 
       {/* ── FAST BOOKING & PACKAGES ACTION STRIP ── */}

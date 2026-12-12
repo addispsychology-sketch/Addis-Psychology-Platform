@@ -1,0 +1,52 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import Link from 'next/link';
+import {useRouter} from 'next/navigation';
+import {AssessmentCompanion} from './AssessmentCompanion';
+import AssessmentOutcome from './AssessmentOutcome';
+import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {ArrowLeft,ArrowRight,Check,CheckCheck,ClipboardCheck,LockKeyhole,Send,ShieldCheck} from 'lucide-react';
+import type {PreviewInstrument} from '@/lib/assessment-preview-data';
+import {previewQuestions,previewOutcome} from '@/lib/assessment-preview';
+import {AssessmentEvidence,AssessmentSafety} from './AssessmentViews';
+import './assessments.css';
+
+export function AssessmentPreviewScreen({instrument:i,fromChat=false,embedded=false,onExit,onComplete}:{instrument:PreviewInstrument;fromChat?:boolean;embedded?:boolean;onExit?:()=>void;onComplete?:()=>void}){
+ const router=useRouter();
+ const [stage,setStage]=useState<'intro'|'questions'|'review'|'result'>('questions'),[index,setIndex]=useState(0),[answers,setAnswers]=useState<Record<string,number>>({});
+ const reduced=useReducedMotion(),working=useRef<HTMLDivElement>(null),previousStep=useRef('questions:0');
+ function close(){if(embedded){onExit?.();return;}router.push(fromChat?'/assessments/demo-chat'+(stage==='result'?'?completed='+encodeURIComponent(i.slug):''):'/assessments');}
+ const visible=previewQuestions(i,answers);
+ const q=visible[Math.min(index,visible.length-1)];
+ const done=visible.filter(item=>answers[item.id]!==undefined).length;
+ const selfHarm=i.slug==='phq-9'&&(answers.q9??0)>0;
+ const result=stage==='result'?previewOutcome(i,answers):null;
+ useEffect(()=>{const step=stage+':'+index;if(previousStep.current===step)return;previousStep.current=step;working.current?.focus({preventScroll:true});working.current?.scrollIntoView({block:'start',behavior:'instant'});},[stage,index]);
+ function answer(value:number){setAnswers(current=>{if(i.gate?.question===q.id){const next={...current,[q.id]:value};if(value===i.gate.stopValue)for(const key of Object.keys(next))if(key!==q.id)delete next[key];return next;}return {...current,[q.id]:value};});}
+ return <section className={'assessment-page assessment-fullpage'+(embedded?' assessment-inline-session':'')}>
+ <nav className="assessment-journey-nav" aria-label="Assessment navigation"><button onClick={close}><ArrowLeft size={17}/>{embedded||fromChat?'Back to the conversation':'All assessments'}</button><span><span className="preview-live-dot"/> LOCAL PREVIEW / NOT SAVED</span></nav>
+ <ol className="assessment-journey-steps">{['questions','review','result'].map((step,n)=><li key={step} aria-current={stage===step?'step':undefined}><span>{String(n+1).padStart(2,'0')}</span>{['Your experiences','Look back','Understand'][n]}</li>)}</ol>
+ <div className="assessment-journey-layout"><AssessmentCompanion stage={stage} name={i.metadata.name}/><div ref={working} tabIndex={-1} className="assessment-working-area">
+
+ <header className="assessment-preview-heading"><span className="eyebrow">{i.metadata.category} / {i.recall||'Adult screening'}</span><h1 id="assessment-preview-title">{i.metadata.name}</h1><p>{i.metadata.description}</p></header>
+ <AnimatePresence mode="wait"><motion.div key={stage==='questions'?q.id:stage} initial={reduced?false:{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={reduced?{}:{opacity:0,y:-8}} transition={{duration:.2}}>
+ {stage==='intro'&&<><div className="assessment-preview-facts"><span>{i.definition.questions.filter(q=>q.scored).length} questions</span><span>About {i.metadata.minutes} min</span><span>English · 18+</span></div>{i.reviewNote&&<p className="assessment-preview-notice">{i.reviewNote}</p>}<p className="assessment-exact-instructions">{i.definition.instructions}</p><p className="assessment-preview-note">Use sample answers to explore. Nothing is uploaded, stored, or sent to a therapist. Leaving the page clears your answers. No clinical approval is implied.</p><button className="assessment-primary" onClick={()=>setStage('questions')}>Explore the questions <ArrowRight size={17}/></button><AssessmentEvidence metadata={i.metadata}/></>}
+ {stage==='questions'&&<><div className="assessment-progress-label"><span>Question {Math.min(index+1,visible.length)} / {visible.length}</span><span>{done} answered</span></div><progress max={visible.length} value={done} aria-label="Preview progress"/>{q.id==='exposure'?<p className="assessment-exact-instructions">{i.definition.instructions}</p>:<p className="assessment-question-recall">{i.slug==='pc-ptsd-5'?'In the past month, have you…':i.definition.instructions}</p>}<fieldset className={'assessment-question format-'+q.format}><legend>{q.text}</legend><div className="assessment-answer-options">{q.choices.map(option=><label key={option.value} className={[answers[q.id]===option.value?'selected':'',i.slug==='asrs-6'&&option.score===1?'asrs-shaded':''].join(' ')}><input type="radio" name={q.id} checked={answers[q.id]===option.value} onChange={()=>answer(option.value)}/><span>{option.label}</span>{answers[q.id]===option.value?<Check size={17}/>:<span className="answer-radio"/>}</label>)}</div></fieldset>{i.slug==='asrs-6'&&<p className="assessment-preview-note">Shaded response categories follow the original patient-facing screener.</p>}{selfHarm&&<AssessmentSafety/>}<div className="assessment-step-controls"><button onClick={()=>index?setIndex(index-1):close()}><ArrowLeft size={15}/>Back</button><button className="assessment-primary" disabled={answers[q.id]===undefined} onClick={()=>{if(index>=visible.length-1)setStage('review');else setIndex(index+1);}}>{index>=visible.length-1?'Review answers':'Continue'}<ArrowRight size={16}/></button></div></>}
+ {stage==='review'&&<><h3>A moment to look back.</h3><p>Check your sample answers before seeing the preview outcome.</p>{visible.map((item,idx)=><div className="assessment-review-row" key={item.id}><div><strong>{item.text}</strong><p>{item.choices.find(c=>c.value===answers[item.id])?.label||'Not answered'}</p></div><button onClick={()=>{setIndex(idx);setStage('questions');}}>Edit</button></div>)}<button className="assessment-primary" disabled={done!==visible.length} onClick={()=>{setStage('result');onComplete?.();}}>See preview outcome <ArrowRight size={17}/></button></>}
+ {stage==='result'&&<><AssessmentOutcome instrument={i} score={result?.score??null} result={result?.result} responses={answers} hideScore={i.hideScore} preview/>{selfHarm&&<p role="alert" className="assessment-preview-notice">This preview is not monitored. An answer to item 9 needs a separate safety assessment regardless of total. If you feel unsafe now, seek in-person emergency care or contact someone you trust.</p>}<AssessmentSafety/><div className="assessment-step-controls"><button onClick={()=>{setAnswers({});setIndex(0);setStage('questions');}}>Try again</button><button className="assessment-primary" onClick={close}>Done <Check size={16}/></button></div><AssessmentEvidence metadata={i.metadata}/></>}
+ </motion.div></AnimatePresence><footer className="assessment-preview-footer"><LockKeyhole size={12}/> Browser memory only · clears when you leave</footer>
+ </div></div></section>;
+}
+
+export function AssessmentChatDemo({compact=false,completedSlug=''}:{compact?:boolean;completedSlug?:string}){
+ const [library,setLibrary]=useState<PreviewInstrument[]>([]),[slug,setSlug]=useState(completedSlug||'gad-7'),[open,setOpen]=useState(false),[sent,setSent]=useState(!!completedSlug),[completed,setCompleted]=useState(!!completedSlug),[note,setNote]=useState('This might help us talk about what your week has felt like.'),[error,setError]=useState('');
+ useEffect(()=>{let active=true;void fetch('/api/assessments/preview',{cache:'no-store'}).then(async r=>{if(!r.ok)return;const d=await r.json();if(active)setLibrary(d.instruments);}).catch(()=>{if(active)setError('Local preview could not load. Please try again.');});return()=>{active=false;};},[]);
+ const selected=library.find(i=>i.slug===slug);
+ if(!library.length&&!error)return null;
+ return <section className={'assessment-chat-demo '+(compact?'compact':'')} aria-label="Local therapist assessment demo"><header><span className="assessment-demo-avatar"><ShieldCheck size={24}/></span><div><strong>A conversation, with a little clarity.</strong><small>Simulated therapist · local demo only</small></div><span className="assessment-status">PREVIEW</span></header>{error?<p role="alert">{error}</p>:<><div className="assessment-chat-demo-body"><p className="assessment-demo-bubble">We can use a short questionnaire as a starting point, then talk through it together.</p><div className="assessment-demo-assign"><label>Try the therapist’s view<select aria-label="Demo assessment" value={slug} onChange={e=>{setSlug(e.target.value);setOpen(false);setSent(false);setCompleted(false);}}>{library.map(i=><option key={i.slug} value={i.slug}>{i.metadata.name}</option>)}</select></label><label>Personal note<input value={note} maxLength={600} onChange={e=>setNote(e.target.value)}/></label><button className="assessment-primary" onClick={()=>{setSent(true);setCompleted(false);}}><Send size={15}/> Send demo assessment</button></div>{sent&&selected&&<><p className="assessment-demo-bubble">{note||'Take your time with this check-in.'}</p><article className="assessment-demo-invitation"><div className="assessment-demo-card-top"><ClipboardCheck size={26}/><span className="assessment-status">{completed?'Completed · demo':'Pending · demo'}</span></div><span className="eyebrow">FROM YOUR THERAPIST / DEMO</span><h3>{selected.metadata.name}</h3><p>{selected.metadata.description}</p><small>{selected.definition.questions.filter(q=>q.scored).length} questions · {selected.metadata.minutes} min · English · Assigned just now</small><button className="assessment-primary" onClick={()=>{setOpen(true);setCompleted(false);}}>{completed?'Try assessment again':'Start demo assessment'}<ArrowRight size={16}/></button></article>{open&&<AssessmentPreviewScreen key={selected.slug} instrument={selected} embedded onExit={()=>setOpen(false)} onComplete={()=>setCompleted(true)}/>}
+{completed&&<p className="assessment-demo-complete"><CheckCheck size={17}/> Completed in this demo. A real result is shared only with consent.</p>}</>}</div><footer><LockKeyhole size={13}/> No therapist contacted. No answers saved.{!compact&&<Link href="/assessments">Back to all assessments ↗</Link>}</footer></>}
+ </section>;
+}
+
+
+

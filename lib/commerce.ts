@@ -1,8 +1,8 @@
 // Voice balances are integer seconds; purchases and deductions never use floating-point minutes.
 export type Balance = { texts: number; voiceSeconds: number };
 export type Package = Balance & { id: string; price: number };
-export const TEXT_RATE = 1.5;
-export const VOICE_MINUTE_RATE = 7;
+export const TEXT_RATE = 3;
+export const VOICE_MINUTE_RATE = 12;
 export const bundles: Package[] = [
   { id: 'text', texts: 100, voiceSeconds: 0, price: 100 * TEXT_RATE },
   { id: 'voice', texts: 0, voiceSeconds: 3600, price: 60 * VOICE_MINUTE_RATE },

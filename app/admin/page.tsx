@@ -10,8 +10,9 @@ import { Header, Footer, Photo, Modal } from '@/components/Shell';
 import { dateKey } from '@/lib/calendar';
 import { motion } from 'framer-motion';
 import AdminBroadcast from '@/components/AdminBroadcast';
+import {AdminAssessments} from '@/components/AssessmentManagement';
 
-type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'broadcast' | 'settings';
+type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'broadcast' | 'settings' | 'assessments';
 
 interface AdminUser {
   id: string;
@@ -84,7 +85,7 @@ export default function AdminPortal() {
     return fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(secret ? { 'x-admin-passphrase': secret } : {}), ...init.headers } });
   }
   function readBookings(rows: Record<string, unknown>[]) {
-    return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium, status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as Appointment; });
+    return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:Number(a.duration_minutes||60), status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as Appointment; });
   }
   async function signInAdmin(secret = '') {
     setAuthError('');
@@ -189,11 +190,11 @@ export default function AdminPortal() {
             <span className="eyebrow">PLATFORM GOVERNANCE</span>
             <h1 style={{ fontSize: 'clamp(32px, 4vw, 54px)', margin: '12px 0 8px', letterSpacing: '-1.5px', lineHeight: 1.05 }}>
               Admin Console.<br />
-              <span style={{ display: 'inline-block', background: 'var(--ink)', color: 'var(--paper)', padding: '0 12px' }}>
+              <span style={{ display: 'inline-block', background: 'var(--accent)', color: 'var(--on-accent)', padding: '2px 14px', borderRadius: '12px' }}>
                 Restricted.
               </span>
             </h1>
-            <p style={{ fontSize: '16px', maxWidth: '520px', borderTop: '3px solid var(--ink)', paddingTop: '16px', marginTop: '20px', color: 'var(--muted-text)' }}>
+            <p style={{ fontSize: '16px', maxWidth: '520px', borderTop: '1px solid var(--rule)', paddingTop: '16px', marginTop: '20px', color: 'var(--muted-text)' }}>
               {t(
                 'This console is reserved for platform administrators to review practitioner applications, supervise schedules, and maintain clinical compliance.',
                 'ይህ ክፍል ለአስተዳዳሪዎች ብቻ የተከለለ ነው። የተመዘገቡ ባለሙያዎችን ለመከታተልና ቀጠሮዎችን ለማስተዳደር ይግቡ።'
@@ -205,13 +206,13 @@ export default function AdminPortal() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2, duration: 0.4 }}
-              style={{ border: '4px solid var(--ink)', padding: '32px', background: 'var(--ink)', color: 'var(--paper)', marginTop: '32px' }}
+              className="admin-login-card"
             >
               <div style={{ fontSize: '36px', marginBottom: '16px' }}>🛡️</div>
-              <strong style={{ display: 'block', fontFamily: 'Archivo Black, sans-serif', fontSize: '22px', marginBottom: '12px', color: 'var(--paper)' }}>
+              <strong style={{ display: 'block', fontSize: '22px', marginBottom: '10px', color: '#ffffff' }}>
                 Admin Access
               </strong>
-              <p style={{ fontSize: '14px', color: '#bbb', margin: '0 0 24px' }}>
+              <p style={{ fontSize: '14px', color: 'rgba(232, 247, 238, 0.84)', margin: '0 0 24px' }}>
                 Enter your administrator passphrase to access the management console.
               </p>
               <button className="solid" onClick={() => void signInAdmin()}>Continue with my authorized account →</button><p><Link href="/account?next=/admin">Sign in through Telegram first</Link></p><form onSubmit={e => {
@@ -223,11 +224,11 @@ export default function AdminPortal() {
                   placeholder="Administrator passphrase"
                   value={authInput}
                   onChange={e => setAuthInput(e.target.value)}
-                  style={{ background: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.3)', color: 'var(--paper)', marginBottom: '12px' }}
+                  className="admin-passphrase-input"
                   autoComplete="current-password"
                 />
-                {authError && <p style={{ color: '#ff6b6b', fontSize: '13px', margin: '0 0 12px' }}>⚠ {authError}</p>}
-                <button type="submit" style={{ background: 'var(--paper)', color: 'var(--ink)', borderColor: 'var(--paper)', fontWeight: 700, width: '100%', padding: '14px' }}>
+                {authError && <p style={{ color: '#ffb4b4', fontSize: '13px', margin: '0 0 12px' }}>⚠ {authError}</p>}
+                <button type="submit" className="admin-passphrase-submit">
                   Enter Admin Console →
                 </button>
               </form>
@@ -264,6 +265,7 @@ export default function AdminPortal() {
     ['messages', t('Messages', 'መልዕክቶች'), allMessages.length],
     ['packages', t('Package sales', 'ጥቅሎች'), pendingPaymentsCount || undefined],
     ['broadcast', t('Channel Broadcast', 'Channel Broadcast')],
+    ['assessments',t('Assessment library','የግምገማ ቤተ-መጻሕፍት')],
     ['settings', t('Settings', 'ቅንብሮች')],
   ];
 
@@ -275,6 +277,7 @@ export default function AdminPortal() {
     messages: '💬',
     packages: '🛍️',
     broadcast: '📢',
+    assessments:'📋',
     settings: '⚙️',
   };
 
@@ -834,7 +837,7 @@ export default function AdminPortal() {
                         <td data-label={t('Date & Time', 'ቀንና ሰዓት')}>
                           {date(`${a.date}T12:00`)} · {a.time}
                         </td>
-                        <td data-label={t('Medium', 'ዓይነት')}>{a.medium === 'online' ? '💻 Online' : '🏥 In-person'}</td>
+                        <td data-label={t('Medium', 'ዓይነት')}>{a.sessionKind==='live_call'?'◉ Live audio · 30 min':a.medium === 'online' ? '💻 Online · 60 min' : '🏥 In-person · 60 min'}</td>
                         <td data-label={t('Price', 'ዋጋ')}>{money(a.price)}</td>
                         <td data-label={t('Status', 'ሁኔታ')}>
                           <span
@@ -1141,6 +1144,7 @@ export default function AdminPortal() {
               <AdminBroadcast people={people} adminRequest={adminRequest} />
             </motion.div>
           )}
+          {tab === 'assessments' && <AdminAssessments request={(init,path)=>adminRequest(init,passphrase,path)}/>}
           {tab === 'settings' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <h1>{t('Platform Governance & Settings', 'ቅንብሮች')}</h1>

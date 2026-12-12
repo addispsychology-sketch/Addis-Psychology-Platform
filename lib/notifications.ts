@@ -13,7 +13,7 @@ export async function deliverNotifications() {
   const smtp = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.SMTP_FROM ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_PORT === '465', requireTLS: process.env.SMTP_PORT !== '465', auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }, connectionTimeout: 10000, socketTimeout: 10000 }) : null;
 
   for (let offset = 0; offset < (jobs || []).length; offset += 10) {
-    await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number }) => {
+    await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; admin_email:string|null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number }) => {
       try {
         let skip=false;
         if(job.recipient) {
@@ -58,6 +58,11 @@ export async function deliverNotifications() {
           } else skip=true;
         }
 
+        if (!skip && job.channel === 'email' && job.admin_email && ['admin_booking','admin_payment'].includes(job.kind)) {
+          if (!smtp) throw new Error('Email awaiting setup');
+          const emailContent=renderAppointmentEmail({recipientName:'Dawit',summary,appointmentPath:siteUrl('/admin'),accountPath:siteUrl('/account'),isReminder:false});
+          await smtp.sendMail({from:'Addis Psychology <addispsychology@gmail.com>',to:'dawitaynalem92@gmail.com',subject:job.kind==='admin_booking'?'Addis Psychology — new appointment request':'Addis Psychology — package payment update',text:emailContent.text,html:emailContent.html});
+        }
         if (!skip && job.channel === 'email' && job.recipient) {
           const { data: { user }, error: userError } = await db.auth.admin.getUserById(job.recipient);
           if (userError) throw new Error('Contact unavailable');

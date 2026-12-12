@@ -1,0 +1,881 @@
+[
+  {
+    "id": "preview-phq-9",
+    "slug": "phq-9",
+    "version": 1,
+    "status": "draft",
+    "public_enabled": false,
+    "assigned_enabled": false,
+    "metadata": {
+      "name": "PHQ-9",
+      "category": "Mood & depression",
+      "description": "A fuller look at mood, energy, sleep, and daily experiences.",
+      "developer": "Robert L. Spitzer, Janet B.W. Williams, Kurt Kroenke and colleagues; educational grant from Pfizer Inc.",
+      "minutes": 3,
+      "minimumAge": 18,
+      "population": "Adults 18+ for this platform review.",
+      "language": "English",
+      "ethiopianEvidence": "No Ethiopian criterion validation of this exact English digital version has been established in this review. Use in a local study is not proof of validation.",
+      "languageLimitation": "Original English only. No unverified translation or nationwide Ethiopian validity claim is supplied.",
+      "license": "Public domain. No permission is required to reproduce, translate, display, or distribute (developer instruction manual, page 8).",
+      "sourceUrl": "https://www.hiv.uw.edu/page/mental-health-screening/phq-9",
+      "licenseUrl": "https://www.hiv.uw.edu/page/mental-health-screening/phq-9",
+      "references": [
+        {
+          "title": "Original instrument and developer guidance",
+          "url": "https://www.hiv.uw.edu/page/mental-health-screening/phq-9",
+          "note": "Review the original wording, intended population, permissions, and interpretation before clinical release."
+        }
+      ],
+      "scoringNote": "Sum the nine 0–3 responses (0–27). Published boundaries: 5, 10, 15, 20. Any endorsement of item 9 requires a separate competent safety assessment, regardless of total."
+    },
+    "definition": {
+      "instructions": "Over the last 2 weeks, how often have you been bothered by the following problems?",
+      "layout": "step",
+      "requiresSafetyProtocol": true,
+      "maxScore": 27,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "Little interest or pleasure in doing things",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q2",
+          "text": "Feeling down, depressed, or hopeless",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q3",
+          "text": "Trouble falling or staying asleep, or sleeping too much",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q4",
+          "text": "Feeling tired or having little energy",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q5",
+          "text": "Poor appetite or overeating",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q6",
+          "text": "Feeling bad about yourself — or that you are a failure or have let yourself or your family down",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q7",
+          "text": "Trouble concentrating on things, such as reading the newspaper or watching television",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q8",
+          "text": "Moving or speaking so slowly that other people could have noticed? Or the opposite — being so fidgety or restless that you have been moving around a lot more than usual",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q9",
+          "text": "Thoughts that you would be better off dead or of hurting yourself in some way",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        }
+      ],
+      "bands": [
+        {
+          "min": 0,
+          "max": 4,
+          "label": "Minimal reported depressive symptoms",
+          "summary": "This describes your responses to this screening questionnaire, not a diagnosis. A professional can help interpret them alongside your circumstances.",
+          "next": "Consider discussing these experiences with a qualified therapist. Support is available at any score."
+        },
+        {
+          "min": 5,
+          "max": 9,
+          "label": "Mild reported depressive symptoms",
+          "summary": "This describes your responses to this screening questionnaire, not a diagnosis. A professional can help interpret them alongside your circumstances.",
+          "next": "Consider discussing these experiences with a qualified therapist. Support is available at any score."
+        },
+        {
+          "min": 10,
+          "max": 14,
+          "label": "Moderate reported depressive symptoms",
+          "summary": "This describes your responses to this screening questionnaire, not a diagnosis. A professional can help interpret them alongside your circumstances.",
+          "next": "Consider discussing these experiences with a qualified therapist. Support is available at any score."
+        },
+        {
+          "min": 15,
+          "max": 19,
+          "label": "Moderately severe reported depressive symptoms",
+          "summary": "This describes your responses to this screening questionnaire, not a diagnosis. A professional can help interpret them alongside your circumstances.",
+          "next": "Consider discussing these experiences with a qualified therapist. Support is available at any score."
+        },
+        {
+          "min": 20,
+          "max": 27,
+          "label": "Severe reported depressive symptoms",
+          "summary": "This describes your responses to this screening questionnaire, not a diagnosis. A professional can help interpret them alongside your circumstances.",
+          "next": "Consider discussing these experiences with a qualified therapist. Support is available at any score."
+        }
+      ]
+    },
+    "recall": "Last 2 weeks",
+    "reviewNote": "LOCAL REVIEW ONLY. Item 9 requires a staffed safety-response pathway before this instrument can be enabled. This preview is not monitored."
+  },
+  {
+    "id": "preview-gad-2",
+    "slug": "gad-2",
+    "version": 1,
+    "status": "draft",
+    "public_enabled": false,
+    "assigned_enabled": false,
+    "metadata": {
+      "developer": "Robert L. Spitzer, Janet B.W. Williams, Kurt Kroenke and colleagues; educational grant from Pfizer Inc.",
+      "population": "Adults aged 18 years and older in this platform.",
+      "minimumAge": 18,
+      "language": "English",
+      "license": "Public domain. No permission is required to reproduce, translate, display, or distribute (developer instruction manual, page 8).",
+      "licenseUrl": "https://manual.jointcommission.org/pub/BHCInstruments/RomInstr00054/instructions_PHQ.pdf",
+      "languageLimitation": "This release supplies the original English questionnaire only. The Amharic interface is not an Amharic instrument validation. No local translation is supplied without verification of its wording and evidence.",
+      "name": "GAD-2",
+      "category": "Anxiety",
+      "description": "Two brief questions about feeling anxious and being able to stop worrying.",
+      "minutes": 1,
+      "sourceUrl": "https://cdn.bad.org.uk/uploads/2023/10/19174000/GAD-7_English.pdf",
+      "ethiopianEvidence": "The cited Ethiopian university-student evidence concerns GAD-7, not a separate GAD-2 validation. No Ethiopian validation of this exact English digital GAD-2 version has been established in this review.",
+      "scoringNote": "First two GAD-7 items; sum 0–6. A score of 3 or more suggests further evaluation (developer manual).",
+      "references": [
+        {
+          "title": "Developer instruction manual: scoring and public-domain notice",
+          "url": "https://manual.jointcommission.org/pub/BHCInstruments/RomInstr00054/instructions_PHQ.pdf",
+          "note": "Pages 2 and 8 describe thresholds and permission-free use. Published screening thresholds are not diagnoses. This reference does not establish separate Ethiopian GAD-2 validity."
+        },
+        {
+          "title": "Original GAD-7 validation, Spitzer et al. (2006)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/16717171/",
+          "note": "Original development and criterion validation in primary care. This reference does not establish separate Ethiopian GAD-2 validity."
+        },
+        {
+          "title": "Ethiopian university-student psychometrics, Manzar et al. (2021)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/34851681/",
+          "note": "354 students; alpha 0.77; evidence for internal structure and convergent validity, not national diagnostic cut-offs. This reference does not establish separate Ethiopian GAD-2 validity."
+        }
+      ]
+    },
+    "definition": {
+      "instructions": "Over the last 2 weeks, how often have you been bothered by the following problems?",
+      "layout": "grouped",
+      "requiresSafetyProtocol": false,
+      "maxScore": 6,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "Feeling nervous, anxious or on edge",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q2",
+          "text": "Not being able to stop or control worrying",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        }
+      ],
+      "bands": [
+        {
+          "min": 0,
+          "max": 2,
+          "label": "Below the published screening threshold",
+          "summary": "This brief screen does not rule out anxiety or explain all your experiences.",
+          "next": "You can speak with a therapist at any score."
+        },
+        {
+          "min": 3,
+          "max": 6,
+          "label": "Further evaluation suggested",
+          "summary": "Your reported responses meet the published screening threshold. This is not a diagnosis.",
+          "next": "Consider a fuller discussion with a qualified professional."
+        }
+      ]
+    },
+    "recall": "Last 2 weeks"
+  },
+  {
+    "id": "preview-asrs-6",
+    "slug": "asrs-6",
+    "version": 1,
+    "status": "draft",
+    "public_enabled": false,
+    "assigned_enabled": false,
+    "metadata": {
+      "name": "ASRS v1.1 · 6 questions",
+      "category": "Attention & focus",
+      "description": "Explore attention, organisation, and restlessness over six months.",
+      "developer": "Lenard Adler, Ronald C. Kessler and colleagues",
+      "minutes": 2,
+      "minimumAge": 18,
+      "population": "Adults 18+ for this platform review.",
+      "language": "English",
+      "ethiopianEvidence": "No Ethiopian criterion validation of this exact English digital version has been established in this review. Use in a local study is not proof of validation.",
+      "languageLimitation": "Original English only. No unverified translation or nationwide Ethiopian validity claim is supplied.",
+      "license": "The 6-question Adult Self-Report Scale-Version1.1 (ASRS-V1.1) Screener is a subset of the 18-question Adult ADHD Self-Report Scale-Version1.1 (Adult ASRSV1.1) Symptom Checklist. © New York University and the President and Fellows of Harvard College. Freely available including commercial use with attribution; electronic versions permitted, other modifications prohibited.",
+      "sourceUrl": "https://license.tov.med.nyu.edu/product/asrs6Qscreener",
+      "licenseUrl": "https://license.tov.med.nyu.edu/product/asrs6Qscreener",
+      "references": [
+        {
+          "title": "Original instrument and developer guidance",
+          "url": "https://license.tov.med.nyu.edu/product/asrs6Qscreener",
+          "note": "Review the original wording, intended population, permissions, and interpretation before clinical release."
+        }
+      ],
+      "scoringNote": "Count shaded responses: Sometimes or higher for items 1–3; Often or higher for items 4–6. Four or more suggests follow-up. This is not a summed 0–24 symptom-severity scale."
+    },
+    "definition": {
+      "instructions": "Answer the questions below, rating yourself on each of the criteria shown using the scale. As you answer each question, select the response that best describes how you have felt and conducted yourself over the past 6 months.",
+      "layout": "step",
+      "requiresSafetyProtocol": false,
+      "maxScore": 6,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "How often do you have trouble wrapping up the final details of a project, once the challenging parts have been done?",
+          "required": true,
+          "scored": true,
+          "format": "frequency",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Rarely",
+              "value": 1,
+              "score": 0
+            },
+            {
+              "label": "Sometimes",
+              "value": 2,
+              "score": 1
+            },
+            {
+              "label": "Often",
+              "value": 3,
+              "score": 1
+            },
+            {
+              "label": "Very Often",
+              "value": 4,
+              "score": 1
+            }
+          ]
+        },
+        {
+          "id": "q2",
+          "text": "How often do you have difficulty getting things in order when you have to do a task that requires organization?",
+          "required": true,
+          "scored": true,
+          "format": "frequency",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Rarely",
+              "value": 1,
+              "score": 0
+            },
+            {
+              "label": "Sometimes",
+              "value": 2,
+              "score": 1
+            },
+            {
+              "label": "Often",
+              "value": 3,
+              "score": 1
+            },
+            {
+              "label": "Very Often",
+              "value": 4,
+              "score": 1
+            }
+          ]
+        },
+        {
+          "id": "q3",
+          "text": "How often do you have problems remembering appointments or obligations?",
+          "required": true,
+          "scored": true,
+          "format": "frequency",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Rarely",
+              "value": 1,
+              "score": 0
+            },
+            {
+              "label": "Sometimes",
+              "value": 2,
+              "score": 1
+            },
+            {
+              "label": "Often",
+              "value": 3,
+              "score": 1
+            },
+            {
+              "label": "Very Often",
+              "value": 4,
+              "score": 1
+            }
+          ]
+        },
+        {
+          "id": "q4",
+          "text": "When you have a task that requires a lot of thought, how often do you avoid or delay getting started?",
+          "required": true,
+          "scored": true,
+          "format": "frequency",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Rarely",
+              "value": 1,
+              "score": 0
+            },
+            {
+              "label": "Sometimes",
+              "value": 2,
+              "score": 0
+            },
+            {
+              "label": "Often",
+              "value": 3,
+              "score": 1
+            },
+            {
+              "label": "Very Often",
+              "value": 4,
+              "score": 1
+            }
+          ]
+        },
+        {
+          "id": "q5",
+          "text": "How often do you fidget or squirm with your hands or feet when you have to sit down for a long time?",
+          "required": true,
+          "scored": true,
+          "format": "frequency",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Rarely",
+              "value": 1,
+              "score": 0
+            },
+            {
+              "label": "Sometimes",
+              "value": 2,
+              "score": 0
+            },
+            {
+              "label": "Often",
+              "value": 3,
+              "score": 1
+            },
+            {
+              "label": "Very Often",
+              "value": 4,
+              "score": 1
+            }
+          ]
+        },
+        {
+          "id": "q6",
+          "text": "How often do you feel overly active and compelled to do things, like you were driven by a motor?",
+          "required": true,
+          "scored": true,
+          "format": "frequency",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Rarely",
+              "value": 1,
+              "score": 0
+            },
+            {
+              "label": "Sometimes",
+              "value": 2,
+              "score": 0
+            },
+            {
+              "label": "Often",
+              "value": 3,
+              "score": 1
+            },
+            {
+              "label": "Very Often",
+              "value": 4,
+              "score": 1
+            }
+          ]
+        }
+      ],
+      "bands": [
+        {
+          "min": 0,
+          "max": 3,
+          "label": "Below the published follow-up threshold",
+          "summary": "Fewer than four responses fall in the shaded categories. This does not rule out attention difficulties or ADHD.",
+          "next": "Seek an assessment if these experiences affect your daily life."
+        },
+        {
+          "min": 4,
+          "max": 6,
+          "label": "A fuller attention assessment may help",
+          "summary": "Four or more responses fall in the shaded categories. This screen cannot diagnose ADHD; childhood history, impairment and other causes need evaluation.",
+          "next": "Discuss these experiences with a suitably trained professional."
+        }
+      ]
+    },
+    "recall": "Last 6 months"
+  },
+  {
+    "id": "preview-audit-c",
+    "slug": "audit-c",
+    "version": 1,
+    "status": "draft",
+    "public_enabled": false,
+    "assigned_enabled": false,
+    "metadata": {
+      "name": "AUDIT-C",
+      "category": "Alcohol & substances",
+      "description": "Three questions about the frequency and quantity of alcohol use.",
+      "developer": "Bush, Kivlahan, McDonell, Fihn & Bradley; derived from WHO AUDIT",
+      "minutes": 1,
+      "minimumAge": 18,
+      "population": "Adults 18+ for this platform review.",
+      "language": "English",
+      "ethiopianEvidence": "No Ethiopian criterion validation of this exact English digital version has been established in this review. Use in a local study is not proof of validation.",
+      "languageLimitation": "Original English only. No unverified translation or nationwide Ethiopian validity claim is supplied.",
+      "license": "AUDIT-C is available in the public domain. No fee is charged for this local preview. Commercial deployment and local standard-drink examples need review.",
+      "sourceUrl": "https://sbirt.publichealthcloud.com/resources/sbirt/Public%20Resources/Screening%20Tools/AUDIT-C.pdf",
+      "licenseUrl": "https://sbirt.publichealthcloud.com/resources/sbirt/Public%20Resources/Screening%20Tools/AUDIT-C.pdf",
+      "references": [
+        {
+          "title": "Original instrument and developer guidance",
+          "url": "https://sbirt.publichealthcloud.com/resources/sbirt/Public%20Resources/Screening%20Tools/AUDIT-C.pdf",
+          "note": "Review the original wording, intended population, permissions, and interpretation before clinical release."
+        }
+      ],
+      "scoringNote": "Sum the three responses (0–12); if Never on the first question, remaining items are skipped with 0. Thresholds depend on the population and clinical context; this preview reports no diagnosis."
+    },
+    "definition": {
+      "instructions": "Please answer using the original response options.",
+      "layout": "step",
+      "requiresSafetyProtocol": true,
+      "maxScore": 12,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "How often do you have a drink containing alcohol?",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Monthly or less",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "2-4 times a month",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "2-3 times a week",
+              "value": 3,
+              "score": 3
+            },
+            {
+              "label": "4 or more times a week",
+              "value": 4,
+              "score": 4
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q2",
+          "text": "How many standard drinks containing alcohol do you have on a typical day?",
+          "choices": [
+            {
+              "label": "1 or 2",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "3 or 4",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "5 or 6",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "7 to 9",
+              "value": 3,
+              "score": 3
+            },
+            {
+              "label": "10 or more",
+              "value": 4,
+              "score": 4
+            }
+          ],
+          "format": "cards",
+          "required": true,
+          "scored": true
+        },
+        {
+          "id": "q3",
+          "text": "How often do you have six or more drinks on one occasion?",
+          "choices": [
+            {
+              "label": "Never",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Less than monthly",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "Monthly",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Weekly",
+              "value": 3,
+              "score": 3
+            },
+            {
+              "label": "Daily or almost daily",
+              "value": 4,
+              "score": 4
+            }
+          ],
+          "format": "frequency",
+          "required": true,
+          "scored": true
+        }
+      ],
+      "bands": [
+        {
+          "min": 0,
+          "max": 12,
+          "label": "Review with a professional",
+          "summary": "A screening score describes reported experiences. It cannot establish a diagnosis.",
+          "next": "Discuss your responses with a qualified professional in their full context."
+        }
+      ]
+    },
+    "gate": {
+      "question": "q1",
+      "stopValue": 0
+    },
+    "recall": "Alcohol consumption",
+    "reviewNote": "A standard drink must be explained with locally appropriate measures before clinical use. This tool does not assess withdrawal risk."
+  }
+]

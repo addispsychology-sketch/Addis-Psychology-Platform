@@ -2,10 +2,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Home, MessageCircle, CalendarDays, Package, Wallet } from 'lucide-react';
+import { CareIcon } from './CareIcon';
 import { usePlatform } from './Platform';
 import { getSupabase } from '@/lib/supabase';
 import { usePageVisible } from '@/lib/usePageVisible';
+import './care-modern.css';
 export default function ClientNav() {
   const visible = usePageVisible();
   const { userId, ownTherapistId, t, messages } = usePlatform();
@@ -29,14 +30,14 @@ export default function ClientNav() {
   }, [userId, ownTherapistId, path, messageRevision, visible]);
   if (ownTherapistId || path.startsWith('/admin') || path.startsWith('/portal')) return null;
   const items = [
-    { href: '/therapists', label: t('Home', 'ዋና'), icon: Home },
-    { href: '/packages', label: t('Packages', 'ጥቅሎች'), icon: Package },
-    { href: '/chat', label: t('Chat', 'ውይይት'), icon: MessageCircle },
-    { href: '/wallet', label: t('Wallet', 'ቀሪ ሂሳብ'), icon: Wallet },
-    { href: '/appointments', label: t('Bookings', 'ቀጠሮዎች'), icon: CalendarDays },
+    { href: '/therapists', label: t('Discover', 'ዋና'), icon: 'discover' as const },
+    { href: '/packages', label: t('Packages', 'ጥቅሎች'), icon: 'packages' as const },
+    { href: '/chat', label: t('Chat', 'ውይይት'), icon: 'chat' as const },
+    { href: '/wallet', label: t('Wallet', 'ቀሪ ሂሳብ'), icon: 'wallet' as const },
+    { href: '/appointments', label: t('Bookings', 'ቀጠሮዎች'), icon: 'bookings' as const },
   ];
-  return <nav className="client-dock" aria-label="Your care">{items.map(({ href, label, icon: Icon }) => <Link key={href} href={href} className={href === '/chat' ? 'dock-chat' : undefined} aria-current={path === href ? 'page' : undefined}>
-    <span className="dock-icon"><Icon size={21} />{href === '/chat' && userId && unread > 0 && <span className="unread-badge" aria-label={`${unread} unread messages`}>{unread > 99 ? '99+' : unread}</span>}</span><span>{label}</span>
+  return <nav className="client-dock client-dock-modern" aria-label="Your care">{items.map(({ href, label, icon }) => <Link key={href} href={href} className={href === '/chat' ? 'dock-chat' : undefined} aria-current={path === href || (path==='/qa-preview'&&href==='/chat') ? 'page' : undefined}>
+    <span className="dock-icon"><CareIcon kind={icon}/>{href === '/chat' && userId && unread > 0 && <span className="unread-badge" aria-label={`${unread} unread messages`}>{unread > 99 ? '99+' : unread}</span>}</span><span>{label}</span>
   </Link>)}</nav>;
 }
 

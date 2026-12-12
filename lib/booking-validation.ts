@@ -22,5 +22,7 @@ export function validateBooking(input: Record<string, unknown>, now = Date.now()
   if (language.length > 50) throw new Error('Please shorten your language preference.');
   if (input.medium !== 'online' && input.medium !== 'inperson') throw new Error('Choose online or in-person.');
   if (input.consent !== true) throw new Error('Please agree to share these contact details with your therapist.');
-  return { therapist, date, time, name, phone, language, medium: input.medium, starts_at: start.toISOString() };
+  if(input.sessionKind!==undefined&&!['standard','live_call'].includes(String(input.sessionKind)))throw new Error('Choose a supported session type.');
+  if(input.sessionKind==='live_call'&&input.medium!=='online')throw new Error('Live calls are online sessions.');
+  return { consent:true, sessionKind:input.sessionKind==='live_call'?'live_call':'standard', therapist, date, time, name, phone, language, medium: input.medium, starts_at: start.toISOString() };
 }

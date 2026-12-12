@@ -18,9 +18,9 @@ export async function POST(request: Request) {
     const conf = p.settings || {};
     if (!(conf.days || [1, 2, 3, 4, 5]).includes(new Date(`${input.date}T12:00:00+03:00`).getUTCDay()) || !slots(conf.start || '09:00', conf.end || '17:00').includes(input.time)) throw new Error('This time is outside the therapist’s availability.');
     const base = Number(input.medium === 'online' ? conf.online ?? p.profile.priceOnline ?? 1200 : conf.inperson ?? p.profile.priceInPerson ?? 1600);
-    const price = discountedPrice(base, Number(conf.discount || 0));
+    const price = input.sessionKind==='live_call'?900:discountedPrice(base, Number(conf.discount || 0));
     if (!Number.isFinite(price) || price < 0) throw new Error('This therapist’s price needs updating.');
-    const { data, error: insertError } = await db.from('appointments').insert({ client_id: user.id, therapist_id: p.id, starts_at: input.starts_at, medium: input.medium, client_name: input.name, phone: input.phone, language: input.language, consent_at: new Date().toISOString(), price }).select('id').single();
+    const { data, error: insertError } = await db.from('appointments').insert({ client_id: user.id, therapist_id: p.id, starts_at: input.starts_at, medium: input.medium, session_kind:input.sessionKind,duration_minutes:input.sessionKind==='live_call'?30:60, client_name: input.name, phone: input.phone, language: input.language, consent_at: new Date().toISOString(), price }).select('id').single();
     if (insertError?.code === '23505') return Response.json({ error: 'That time has just been booked. Please choose another.' }, { status: 409 });
     if (insertError) throw new Error('Your appointment could not be saved. Please try again.');
     after(()=>deliverNotifications().then(()=>{}).catch(()=>{}));

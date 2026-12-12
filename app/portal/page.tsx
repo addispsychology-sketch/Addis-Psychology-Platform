@@ -15,6 +15,7 @@ import { motion } from 'framer-motion';
 import { useConversationActivity } from '@/lib/useConversationActivity';
 import ConversationActivity from '@/components/ConversationActivity';
 import EditableMessage from '@/components/EditableMessage';
+import {AssessmentConversation,TherapistAssessments} from '@/components/AssessmentManagement';
 
 const CLINICAL_TEMPLATES = [
   {
@@ -43,7 +44,7 @@ function TherapistPortalInner() {
   const initialTherapist = Number(searchParams.get('therapist') || (people[0] ? people[0].id : 1));
 
   const id = ownTherapistId || initialTherapist;
-  const [tab, setTab] = useState<'overview' | 'chat' | 'calendar' | 'rates' | 'profile'>(linkedConversation || searchParams.get('tab') === 'chat' ? 'chat' : 'overview');
+  const [tab, setTab] = useState<'overview' | 'chat' | 'calendar' | 'rates' | 'profile' | 'assessments'>(linkedConversation || searchParams.get('tab') === 'chat' ? 'chat' : 'overview');
   const [showChatInfo, setShowChatInfo] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [reset, setReset] = useState(false);
@@ -177,6 +178,7 @@ function TherapistPortalInner() {
     ['chat', '💬', t('Live Chat Desk', 'የቀጥታ ቻት'), conversations.reduce((n,c)=>n+unreadConversation(c.id),0)],
     ['calendar', '📅', t('Calendar & Bookings', 'የቀጠሮ ሰሌዳ'), pendingAppointments.length],
     ['rates', '⚙️', t('Rates & Schedule', 'ዋጋና የሥራ ሰዓት')],
+    ['assessments','📋',t('Assessments','ግምገማዎች')],
     ['profile', '👤', t('Profile & Bio', 'መገለጫና ፎቶ')],
   ];
 
@@ -429,7 +431,7 @@ function TherapistPortalInner() {
                           <div>
                             <strong>{a.client}</strong>{a.phone && <p><a href={`tel:${a.phone}`}>{a.phone}</a>{a.language && ` · ${a.language}`}</p>}
                             <small style={{ display: 'block', color: 'var(--muted-text)', marginTop: '2px' }}>
-                              📅 {date(`${a.date}T12:00`)} · ⏰ {a.time} ({a.medium === 'online' ? '💻 Online' : '🏥 In-person'})
+                              📅 {date(`${a.date}T12:00`)} · ⏰ {a.time} ({a.sessionKind==='live_call'?'◉ Live audio · 30 min':a.medium === 'online' ? '💻 Online' : '🏥 In-person'})
                             </small>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -561,7 +563,7 @@ function TherapistPortalInner() {
 
               {/* Right Column: Live Conversation Thread & Practitioner Composer */}
               <div className="therapist-chat-main">
-                <div className="therapist-message-stream">
+                <div className="therapist-message-stream"><AssessmentConversation conversationId={activeConversation||undefined} canAssign/>
                   {!thread.length ? (
                     <div className="empty-chat-desk">
                       <span style={{ fontSize: '32px' }}>💬</span>
@@ -669,6 +671,7 @@ function TherapistPortalInner() {
         )}
 
         {/* ══ TAB 3: CALENDAR & APPOINTMENTS ══════════════════════ */}
+        {tab === 'assessments' && <TherapistAssessments/>}
         {tab === 'calendar' && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
             <PortalCalendar key={id} id={id} />

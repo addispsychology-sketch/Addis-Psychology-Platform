@@ -15,12 +15,12 @@ export function useAppointments(userId: string | null) {
     if (!db || !userId) return;
     if (pending.current?.userId === userId) return pending.current.task;
     const task = (async () => {
-    const { data, error } = await db.from('appointments').select('id,therapist_id,starts_at,medium,status,price,client_name,phone,language').order('starts_at', { ascending: false }).limit(50);
+    const { data, error } = await db.from('appointments').select('id,therapist_id,starts_at,medium,status,price,client_name,phone,language,session_kind,duration_minutes').order('starts_at', { ascending: false }).limit(50);
     if (error) { setError('Appointments could not be loaded. Please refresh or try again shortly.'); return; }
     setError('');
     setSnapshot({ userId, rows: (data || []).map(a => {
       const local = new Date(Date.parse(a.starts_at) + 10800000).toISOString();
-      return { id: a.id, therapist: a.therapist_id, date: local.slice(0, 10), time: local.slice(11, 16), medium: a.medium, status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language };
+      return { id: a.id, therapist: a.therapist_id, date: local.slice(0, 10), time: local.slice(11, 16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:a.duration_minutes, status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language };
     }) });
     })();
     pending.current = { userId, task };

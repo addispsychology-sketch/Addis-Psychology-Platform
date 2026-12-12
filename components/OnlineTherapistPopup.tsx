@@ -7,6 +7,8 @@ import { usePathname } from 'next/navigation';
 import { usePlatform } from './Platform';
 import { Photo } from './Shell';
 import { motion, AnimatePresence } from 'framer-motion';
+import {ArrowUpRight,Languages,MessageCircle,X} from 'lucide-react';
+import './care-modern.css';
 
 export default function OnlineTherapistPopup() {
   const pathname = usePathname();
@@ -48,13 +50,13 @@ export default function OnlineTherapistPopup() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="online-therapist-popup"
+            className="online-therapist-popup popup-modern"
           >
             {/* Header banner */}
             <div className="popup-header-strip">
               <div className="popup-live-indicator">
                 <span className="pulsing-live-dot" />
-                <strong>{t('ONLINE & READY TO TALK', 'አሁን በመስመር ላይ ዝግጁ')}</strong>
+                <strong>{t('A LITTLE SUPPORT, RIGHT HERE', 'ድጋፍ እዚሁ አለ')}</strong>
               </div>
               <button
                 type="button"
@@ -63,7 +65,7 @@ export default function OnlineTherapistPopup() {
                 title={t('Minimize notification', 'አሳንስ')}
                 aria-label={t('Close popup', 'ዝጋ')}
               >
-                ✕
+                <X size={16}/>
               </button>
             </div>
 
@@ -75,7 +77,7 @@ export default function OnlineTherapistPopup() {
                   <strong className="popup-therapist-name">{availableTherapist.name}</strong>
                   <span className="popup-therapist-title">{availableTherapist.title}</span>
                   <small className="popup-therapist-lang">
-                    🗣️ {availableTherapist.languages.slice(0, 2).join(', ')}
+                    <Languages size={12}/> {availableTherapist.languages.slice(0, 2).join(', ')}
                   </small>
                 </div>
               </div>
@@ -83,8 +85,8 @@ export default function OnlineTherapistPopup() {
               <div className="popup-speech-bubble">
                 <p>
                   {t(
-                    '“Hello. I am available right now for confidential messaging or session questions. How are you feeling today?”',
-                    '“ሰላም። አሁን ለሚስጥራዊ ውይይት ወይም ለቀጠሮ ጥያቄዎች ዝግጁ ነኝ። ዛሬ ምን እየተሰማዎት ነው?”'
+                    'Online now. A good conversation can start with just a few words. Leave a private message, at your own pace.',
+                    'አሁን በመስመር ላይ ናቸው። ጥሩ ውይይት በጥቂት ቃላት ሊጀምር ይችላል። በእርስዎ ጊዜ የግል መልዕክት ይተዉ።'
                   )}
                 </p>
               </div>
@@ -96,7 +98,7 @@ export default function OnlineTherapistPopup() {
                   onClick={() => setMinimized(true)}
                   style={{ textDecoration: 'none' }}
                 >
-                  💬 {t('Start Chatting Now', 'አሁን ተወያዩ')} →
+                  <MessageCircle size={17}/>{t('Start a conversation', 'ውይይት ይጀምሩ')}<ArrowUpRight size={17}/>
                 </Link>
               </div>
             </div>
@@ -109,7 +111,7 @@ export default function OnlineTherapistPopup() {
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="online-therapist-minimized-pill"
+            className="online-therapist-minimized-pill popup-modern-pill"
             onClick={() => setMinimized(false)}
             aria-label={t('Open therapist chat popup', 'የባለሙያ ማሳወቂያ ክፈት')}
           >

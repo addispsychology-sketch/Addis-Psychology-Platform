@@ -4,11 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-isolation=none tests/domain.test.mjs tests/rls.test.mjs tests/deployment.test.mjs tests/telegram.test.mjs tests/booking.test.mjs tests/usage-auth.test.mjs",
+    "test": "node --test --test-isolation=none tests/domain.test.mjs tests/rls.test.mjs tests/deployment.test.mjs tests/telegram.test.mjs tests/booking.test.mjs tests/usage-auth.test.mjs tests/tour.test.mjs tests/assessments.test.mjs tests/calls.test.mjs",
     "setup:messaging": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.integration.local scripts/setup-messaging.mjs"
   },
   "dependencies": {

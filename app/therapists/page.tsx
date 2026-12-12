@@ -1,9 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import Link from 'next/link';
+import {useSearchParams} from 'next/navigation';
 import { usePlatform } from '@/components/Platform';
 import { Page, DemoNote, Flower, Photo, Presence, Modal } from '@/components/Shell';
 import BookingDetails from '@/components/BookingDetails';
+import BookingWeek,{BookingTime} from '@/components/BookingWeek';
 import { discountedPrice } from '@/lib/commerce';
 import { availableBookingSlots, upcomingBookingDays } from '@/lib/booking-slots';
 import { therapistAvailability } from '@/lib/presence';
@@ -36,7 +38,7 @@ function AvailabilityBlock({ id }: { id: number }) {
   );
 }
 
-export default function Directory() {
+function DirectoryInner() {
   const { t, people: allPeople, directoryReady, directoryError, refreshDirectory, settings, state, save, money } = usePlatform();
   const people = allPeople.filter(p => !p.badge);
   const [query, setQuery] = useState('');
@@ -60,6 +62,8 @@ export default function Directory() {
   const quickDays = quickPerson ? upcomingBookingDays(quickPerson.id, settings(quickPerson.id), state.appointments) : [];
   const quickSlots = quickPerson ? availableBookingSlots(quickPerson.id, qbDate, settings(quickPerson.id), state.appointments) : [];
 
+  const searchParams=useSearchParams();
+  const liveCall=searchParams.get('session')==='live_call';
   // Prepare quick book dates & slots
   function openQuickBook(id: number) {
     const s = settings(id);
@@ -173,7 +177,7 @@ export default function Directory() {
               {/* Both In-Person & Online Pricing Cleanly Displayed */}
               <div className="person-pricing-strip">
                 <div className="price-row">
-                  <span>💻 {t('Online Video', 'ኦንላይን')}</span>
+                  <span>💻 {t('Online session', 'ኦንላይን')}</span>
                   <strong>{money(onlinePrice)}</strong>
                 </div>
                 <div className="price-row">
@@ -268,7 +272,7 @@ export default function Directory() {
 
       {/* Quick booking uses the same contact form and API as the full schedule. */}
       {quickPerson && (
-        <Modal title={`⚡ ${t('Quick Book Appointment', 'ፈጣን ቀጠሮ')} · ${quickPerson.name}`} close={() => setQuickBookId(null)}>
+        <Modal fullPage title={`${t('Choose your time', 'ፈጣን ቀጠሮ')} · ${quickPerson.name}`} close={() => setQuickBookId(null)}>
           {!qbSuccess && (
             <div className="quick-book-modal-form">
               <p style={{ margin: 0, fontSize: '14px', color: 'var(--muted-text)' }}>
@@ -285,11 +289,11 @@ export default function Directory() {
                     onClick={() => setQbMedium('online')}
                     style={{ padding: '12px', fontSize: '12px', textAlign: 'center' }}
                   >
-                    💻 {t('Online Video', 'ኦንላይን')} ({money(discountedPrice(settings(quickPerson.id).online, settings(quickPerson.id).discount))})
+                    💻 {t(liveCall?'30-minute live audio':'Online session', 'ኦንላይን')} ({money(liveCall?900:discountedPrice(settings(quickPerson.id).online, settings(quickPerson.id).discount))})
                   </button>
                   <button
                     type="button"
-                    aria-pressed={qbMedium === 'inperson'}
+                    disabled={liveCall} aria-pressed={qbMedium === 'inperson'}
                     onClick={() => setQbMedium('inperson')}
                     style={{ padding: '12px', fontSize: '12px', textAlign: 'center' }}
                   >
@@ -298,23 +302,7 @@ export default function Directory() {
                 </div>
               </fieldset>
 
-              {/* Step 2: Date Selection */}
-              <label>
-                {t('Available Date', 'ቀን ይምረጡ')}
-                <select value={qbDate} disabled={!quickDays.length} onChange={e => {
-                  const day = e.target.value;
-                  setQbDate(day);
-                  setQbTime(availableBookingSlots(quickPerson.id, day, settings(quickPerson.id), state.appointments)[0] || '');
-                }}>
-                  {!quickDays.includes(qbDate) && <option value="">{t('Choose an available date', 'ቀን ይምረጡ')}</option>}
-                  {quickDays.map(d => (
-                      <option key={d} value={d}>
-                        {new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', month: 'short', day: 'numeric' })}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
+<BookingWeek value={qbDate} availableDays={quickDays} onChange={day=>{setQbDate(day);setQbTime('');}}/>
               {/* Step 3: Earliest Slot Selection */}
               <fieldset className="quick-book-fieldset">
                 <legend>{t('Select Time Slot · Addis Ababa (UTC+3)', 'ሰዓት ይምረጡ · አዲስ አበባ')}</legend>
@@ -327,7 +315,7 @@ export default function Directory() {
                         aria-pressed={qbTime === time}
                         onClick={() => setQbTime(time)}
                       >
-                        {time}
+                        <BookingTime time={time}/>
                       </button>
                     ))}
                 </div>
@@ -335,15 +323,17 @@ export default function Directory() {
               </fieldset>
 
               <div style={{ display: 'flex', gap: '12px', marginTop: '16px', alignItems: 'center' }}>
-                <Link href={`/schedule/${quickPerson.id}?date=${qbDate}&time=${qbTime}&medium=${qbMedium}`} style={{ fontSize: '12px' }}>
+                <Link href={`/schedule/${quickPerson.id}?date=${qbDate}&time=${qbTime}&medium=${qbMedium}&session=${liveCall?'live_call':'standard'}`} style={{ fontSize: '12px' }}>
                   {t('Or view full calendar →', 'ወይም ሙሉ ሰሌዳ ይመልከቱ →')}
                 </Link>
               </div>
             </div>
           )}
-          <BookingDetails key={quickPerson.id} therapist={quickPerson.id} day={qbDate} time={qbTime} medium={qbMedium} available={quickSlots.includes(qbTime)} onBooked={() => setQbSuccess(true)} />
+          <BookingDetails sessionKind={liveCall?'live_call':'standard'} key={quickPerson.id} therapist={quickPerson.id} day={qbDate} time={qbTime} medium={qbMedium} available={quickSlots.includes(qbTime)} onBooked={() => setQbSuccess(true)} />
         </Modal>
       )}
     </Page>
   );
 }
+
+export default function Directory(){return <Suspense><DirectoryInner/></Suspense>;}

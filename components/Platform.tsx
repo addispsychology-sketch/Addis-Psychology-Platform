@@ -18,6 +18,8 @@ export type Appointment = {
   date: string;
   time: string;
   medium: 'online' | 'inperson';
+  sessionKind?: 'standard'|'live_call';
+  durationMinutes?:number;
   status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
   price: number;
   client: string;
@@ -142,7 +144,7 @@ export function Platform({ children }: { children: ReactNode }) {
   const bookings = useAppointments(cloud.userId);
   const messages = cloud.messages;
   const [lang, setLanguage] = useState<'en' | 'am'>('en');
-  const [theme, setThemeState] = useState<'white' | 'dark' | 'colorful'>('white');
+  const [theme, setThemeState] = useState<'white' | 'dark' | 'colorful'>('dark');
   const [state, setState] = useState<State>(initial);
   const stateRef = useRef(state);
   const [ready, setReady] = useState(false);

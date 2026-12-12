@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from 'react';
 import "./globals.css";
+import "./reference.css";
 import { Platform } from "@/components/Platform";
 import LoadingScreen from "@/components/LoadingScreen";
 import OnlineTherapistPopup from "@/components/OnlineTherapistPopup";
 import TelegramBridge from "@/components/TelegramBridge";
 import MessageToast from "@/components/MessageToast";
 import Script from 'next/script';
+import FeatureGuide from '@/components/FeatureGuide';
 
 export const metadata: Metadata = {
   title: "Addis Psychology Platform",
@@ -25,13 +28,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;600;700;800;900&family=Archivo+Black&family=Work+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Noto+Sans+Ethiopic:wght@400;500;600;700;800;900&family=Archivo+Black&family=Work+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
       </head>
-      <body className="rawblock min-h-screen">
+      <body className="rawblock reference-platform theme-dark min-h-screen">
         <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
         <Platform>
           <TelegramBridge />
@@ -39,6 +42,7 @@ export default function RootLayout({
           <OnlineTherapistPopup />
           <MessageToast />
           {children}
+          <Suspense fallback={null}><FeatureGuide /></Suspense>
         </Platform>
       </body>
     </html>

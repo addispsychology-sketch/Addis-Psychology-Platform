@@ -1,23 +1,88 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePlatform } from '@/components/Platform';
 import PrivateAudio from '@/components/PrivateAudio';
 import { createVoiceRecorder } from '@/lib/voice';
 import { requestCall } from '@/components/AudioCalls';
 import { therapistAvailability } from '@/lib/presence';
-import { Mic, Send, MessageSquare, Shield, Calendar, CreditCard } from 'lucide-react';
-import { Photo, Modal, Page } from '@/components/Shell';
+import {
+  Mic,
+  Send,
+  MessageSquare,
+  Shield,
+  Calendar,
+  CreditCard,
+  Search,
+  Plus,
+  ArrowLeft,
+  ArrowUpRight,
+  Phone,
+  Sun,
+  Moon,
+  Palette,
+  Home,
+  Wallet,
+  UserRound,
+  Sparkles,
+  LockKeyhole,
+  Headphones,
+  CheckCheck,
+  Package,
+  Heart,
+  SlidersHorizontal,
+} from 'lucide-react';
+import './chat.css';
+import '@/components/care-modern.css';
+import PaymentCheckout from '@/components/PaymentCheckout';
+import { Photo, Modal } from '@/components/Shell';
 import { bundles, formatVoiceTime } from '@/lib/commerce';
+import { PACKAGE_PRINCIPAL, moneyCents, serviceFee } from '@/lib/payment-policy';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useConversationActivity } from '@/lib/useConversationActivity';
 import ConversationActivity from '@/components/ConversationActivity';
 import EditableMessage from '@/components/EditableMessage';
+import ChatAvailability from '@/components/ChatAvailability';
+import {AssessmentConversation} from '@/components/AssessmentManagement';
+import {AssessmentChatDemo} from '@/components/AssessmentPreview';
+import GuestChatDemo from '@/components/GuestChatDemo';
+import PackageArtwork from '@/components/PackageArtwork';
+import TherapistBio from '@/components/TherapistBio';
+import { chatClock, messageClock } from '@/lib/chat-time';
+
+const savedKey='addis-saved-therapists';
+function subscribeSaved(callback:()=>void) { window.addEventListener('storage',callback); window.addEventListener('addis-saved-change',callback); return ()=>{window.removeEventListener('storage',callback);window.removeEventListener('addis-saved-change',callback);}; }
+function readSaved() { try{return localStorage.getItem(savedKey)||'[]';}catch{return '[]';} }
+function parseSaved(value:string):number[] { try {const ids=JSON.parse(value);return Array.isArray(ids)?ids.filter((id:unknown)=>typeof id==='number'):[];} catch{return [];} }
+
+type PackageKind = 'text' | 'voice' | 'comprehensive' | 'combined';
 
 function TrueFullscreenChat() {
-  const { t, people: allPeople, directoryReady, directoryError, refreshDirectory, balance, messages, send, markAsRead, unreadConversation, userId, ownTherapistId, conversations, setActiveConversation, setViewedConversation, ensureConversation, lang, settings, money, buy, theme, setTheme } = usePlatform();
+  const {
+    t,
+    people: allPeople,
+    directoryReady,
+    directoryError,
+    refreshDirectory,
+    balance,
+    messages,
+    send,
+    markAsRead,
+    unreadConversation,
+    userId,
+    ownTherapistId,
+    conversations,
+    setActiveConversation,
+    setViewedConversation,
+    ensureConversation,
+    lang,
+    settings,
+    theme,
+    setTheme,
+  } = usePlatform();
   const people = allPeople.filter(p => !p.badge);
 
   const params = useSearchParams();
@@ -30,6 +95,17 @@ function TrueFullscreenChat() {
   const [showMobileList, setShowMobileList] = useState(!params.get('therapist'));
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [connectionFilter, setConnectionFilter] = useState<'all' | 'saved' | 'ongoing'>('all');
+  const savedTherapists=parseSaved(useSyncExternalStore(subscribeSaved,readSaved,()=> '[]'));
+  const [sortBy, setSortBy] = useState('available');
+  const toggleSaved = (id:number) => { const next=savedTherapists.includes(id)?savedTherapists.filter(value=>value!==id):[...savedTherapists,id]; try { localStorage.setItem(savedKey,JSON.stringify(next)); window.dispatchEvent(new Event('addis-saved-change')); } catch {} };
+  const matchesConnection = (p: (typeof people)[number]) => {
+    const query=searchQuery.trim().toLowerCase();
+    return [p.name,p.title,...p.specialties,...p.languages].join(' ').toLowerCase().includes(query)
+      && (!onlineOnly || getTherapistAvailability(p.id).isOnline)
+      && (connectionFilter!=='saved' || savedTherapists.includes(p.id))
+      && (connectionFilter!=='ongoing' || conversations.some(c=>c.therapist_id===p.id&&c.client_id===userId));
+  };
   const [inputText, setInputText] = useState('');
   const [isHoldingVoice, setIsHoldingVoice] = useState(false);
   const [isSlidToCancel, setIsSlidToCancel] = useState(false);
@@ -37,8 +113,13 @@ function TrueFullscreenChat() {
   const [errorMessage, setErrorMessage] = useState('');
   const [purchaseNotice, setPurchaseNotice] = useState('');
   const [quickPackageModal, setQuickPackageModal] = useState(false);
-  const activity=useConversationActivity(selectedConversationId,userId,isHoldingVoice);
-  const isTherapistTyping=activity.remote!=='idle';
+  const [modalStep, setModalStep] = useState<'pick' | 'pay'>('pick');
+  const [modalBundle, setModalBundle] = useState<PackageKind>('comprehensive');
+  const [guestDemo,setGuestDemo]=useState(false);
+  const [bioId, setBioId] = useState<number | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const activity = useConversationActivity(selectedConversationId, userId, isHoldingVoice);
+  const isTherapistTyping = activity.remote !== 'idle';
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
 
@@ -58,21 +139,34 @@ function TrueFullscreenChat() {
   const credits = balance(selectedId);
   const thread = messages.filter(m => m.therapist === selectedId);
   const hasCredits = !!userId && credits.texts + credits.voiceSeconds > 0;
-  const lastMessageId=thread.at(-1)?.id;
-  useEffect(()=>{
-    if(!userId || !hasCredits || ownTherapistId || !people.some(p=>p.id===selectedId && !p.badge) || selectedConversationId) return;
-    void ensureConversation(selectedId).catch(()=>{});
+  const lastMessageId = thread.at(-1)?.id;
+
+  useEffect(() => {
+    if (!userId || !hasCredits || ownTherapistId || !people.some(p => p.id === selectedId && !p.badge) || selectedConversationId) return;
+    void ensureConversation(selectedId).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[selectedId,userId,hasCredits,ownTherapistId,people.length,selectedConversationId]);
-  useEffect(()=>{
-    setActiveConversation(selectedConversationId||'');setViewedConversation(selectedConversationId||'');
-    return ()=>{setActiveConversation('');setViewedConversation('');};
-  },[selectedConversationId,setActiveConversation,setViewedConversation]);
-  useEffect(()=>{
-    const read=()=>{if(selectedConversationId && lastMessageId && document.visibilityState==='visible') void markAsRead(selectedConversationId,lastMessageId);};
-    read();document.addEventListener('visibilitychange',read);
-    return ()=>document.removeEventListener('visibilitychange',read);
-  },[selectedConversationId,lastMessageId,markAsRead]);
+  }, [selectedId, userId, hasCredits, ownTherapistId, people.length, selectedConversationId]);
+
+  useEffect(() => {
+    setActiveConversation(selectedConversationId || '');
+    setViewedConversation(selectedConversationId || '');
+    return () => {
+      setActiveConversation('');
+      setViewedConversation('');
+    };
+  }, [selectedConversationId, setActiveConversation, setViewedConversation]);
+
+  useEffect(() => {
+    const read = () => {
+      if (selectedConversationId && lastMessageId && document.visibilityState === 'visible') {
+        void markAsRead(selectedConversationId, lastMessageId);
+      }
+    };
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [selectedConversationId, lastMessageId, markAsRead]);
+
   const isLowCredits = (credits.texts > 0 && credits.texts <= 5) || (credits.voiceSeconds > 0 && credits.voiceSeconds <= 60);
 
   const s = settings(selectedId);
@@ -93,6 +187,16 @@ function TrueFullscreenChat() {
     else setTheme('white');
   };
 
+  function openPackageModal(bundle?: PackageKind) {
+    if (bundle) {
+      setModalBundle(bundle);
+      setModalStep('pay');
+    } else {
+      setModalStep('pick');
+    }
+    setQuickPackageModal(true);
+  }
+
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -108,7 +212,11 @@ function TrueFullscreenChat() {
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const stream=messagesEndRef.current?.parentElement;
+    if (!stream) return;
+    const hasMessages=messages.some(message=>message.therapist===selectedId);
+    if (hasMessages || isTherapistTyping) stream.scrollTo({top:stream.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    else stream.scrollTo({top:0,behavior:'auto'});
   }, [messages, selectedId, isTherapistTyping]);
 
   // ── HOLD-TO-RECORD VOICE NOTE (PUSH-TO-TALK WITH SLIDE-TO-CANCEL) ──
@@ -123,7 +231,7 @@ function TrueFullscreenChat() {
     if (!credits.voiceSeconds) {
       pointerHeld.current = false;
       setErrorMessage(t('No voice credits remaining. Add a package to send audio.', 'የድምፅ ክሬዲት አልቋል። ጥቅል ይግዙ።'));
-      setQuickPackageModal(true);
+      openPackageModal();
       return;
     }
 
@@ -134,7 +242,6 @@ function TrueFullscreenChat() {
         return;
       }
 
-      // Capture pointer so releasing anywhere triggers PointerUp
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {}
@@ -167,7 +274,8 @@ function TrueFullscreenChat() {
         if (alive.current && !isCanceledRef.current && elapsed >= 350 && recordedChunks.current.length > 0) {
           const blob = new Blob(recordedChunks.current, { type: rec.mimeType || 'audio/webm' });
           const audioUrl = URL.createObjectURL(blob);
-          sendingRef.current = true; setSending(true);
+          sendingRef.current = true;
+          setSending(true);
           const result = await send(selectedId, 'voice', audioUrl, elapsed / 1000);
           URL.revokeObjectURL(audioUrl);
           sendingRef.current = false;
@@ -179,8 +287,6 @@ function TrueFullscreenChat() {
       };
 
       rec.start();
-      // This timestamp is captured in the pointer event after microphone permission.
-      // eslint-disable-next-line react-hooks/purity
       holdStartTime.current = performance.now();
       stoppedDuration.current = 0;
       setIsHoldingVoice(true);
@@ -207,7 +313,6 @@ function TrueFullscreenChat() {
   function handleVoicePointerMove(e: React.PointerEvent<HTMLButtonElement>) {
     if (!isHoldingVoice) return;
     const deltaX = touchStartPos.current.x - e.clientX;
-    // If dragged more than 60px to the left, mark as canceled
     if (deltaX > 60) {
       if (!isCanceledRef.current) {
         isCanceledRef.current = true;
@@ -216,11 +321,9 @@ function TrueFullscreenChat() {
           navigator.vibrate?.(25);
         }
       }
-    } else {
-      if (isCanceledRef.current) {
-        isCanceledRef.current = false;
-        setIsSlidToCancel(false);
-      }
+    } else if (isCanceledRef.current) {
+      isCanceledRef.current = false;
+      setIsSlidToCancel(false);
     }
   }
 
@@ -258,125 +361,213 @@ function TrueFullscreenChat() {
   async function handleSendText(customText?: string) {
     const text = (customText ?? inputText).trim();
     if (!text || sendingRef.current) return;
-    sendingRef.current = true; setSending(true);
+    sendingRef.current = true;
+    setSending(true);
     activity.stop();
     const result = await send(selectedId, 'text', text);
-    sendingRef.current = false; setSending(false);
-    if (result.ok) { setInputText(''); setErrorMessage(''); } else setErrorMessage(result.error || 'Message failed. Please retry.');
-  }
-
-  function handleInstantBuy(bundleId: string) {
-    if (buy(selectedId, bundleId)) {
-      setQuickPackageModal(false);
+    sendingRef.current = false;
+    setSending(false);
+    if (result.ok) {
+      setInputText('');
       setErrorMessage('');
-      setPurchaseNotice(t('Credits added. You’re ready to continue.', 'ክሬዲት ተጨምሯል። መቀጠል ይችላሉ።'));
+    } else {
+      setErrorMessage(result.error || 'Message failed. Please retry.');
     }
   }
 
-  if (ownTherapistId) return <main className="platform-main"><Link className="solid" href="/portal">Open your client conversations</Link></main>;
-  if (!activePerson && (!directoryReady || directoryError)) return <Page><section className="chat-signin-card" role="status"><h1>{directoryError ? 'Therapists couldn’t load.' : 'Loading therapists…'}</h1><p>{directoryError || 'Your chat directory will appear here shortly.'}</p>{directoryError && <button onClick={() => void refreshDirectory()}>Try again</button>}</section></Page>;
-  if (!activePerson) {
+  function handleSelectBundle(bundleId: PackageKind) {
+    setModalBundle(bundleId);
+    setModalStep('pay');
+  }
+
+  if (ownTherapistId || !activePerson) {
     const userCredits = balance(0);
+    const loading = !ownTherapistId && !directoryReady && !directoryError;
     return (
-      <main className="platform-main">
-        <div className="chat-no-therapist-container">
-          <div className="chat-no-therapist-card">
-            {/* Header: compact icon badge + title area */}
-            <div className="chat-no-therapist-header">
-              <div className="chat-no-therapist-badge-icon">
-                <MessageSquare size={20} />
-              </div>
-              <div className="chat-no-therapist-title-area">
-                <span className="chat-no-therapist-eyebrow">
-                  {t('CONFIDENTIAL SANCTUARY · ADDIS PSYCHOLOGY', 'ሚስጥራዊ መጠጊያ · አዲስ ሳይኮሎጂ')}
-                </span>
-                <h1>{t('Find your therapist.', 'ባለሙያዎን ይምረጡ።')}</h1>
-                <p className="chat-desc">
-                  {t(
-                    'Browse therapists and see who is online. A messaging package lets you send private text and voice notes to any approved therapist.',
-                    'ባለሙያዎችን ይመልከቱ እና በመስመር ላይ ያሉትን ይወቁ። የመልዕክት ጥቅል በመግዛት ለማንኛውም የተፈቀደለት ባለሙያ የግል ጽሑፍና ድምፅ መላክ ይችላሉ።'
-                  )}
-                </p>
-              </div>
-            </div>
-
-            {/* Compact Balance strip */}
-            <div className="chat-balance-card">
-              <div className="chat-balance-metrics">
-                <div className="chat-balance-item">
-                  <span>💬</span>
-                  <span><strong>{userCredits.texts}</strong> {t('texts', 'ጽሑፎች')}</span>
-                </div>
-                <span style={{ opacity: 0.4 }}>·</span>
-                <div className="chat-balance-item">
-                  <span>🎙️</span>
-                  <span><strong>{(userCredits.voiceSeconds / 60).toFixed(1)}</strong> {t('voice min', 'የድምፅ ደቂቃ')}</span>
-                </div>
-              </div>
-              <Link href="/wallet" className="chat-balance-link">
-                {t('My balance →', 'ቀሪ ሂሳብ →')}
-              </Link>
-            </div>
-
-            {/* Action buttons */}
-            <div className="chat-actions-group">
-              <Link href="/therapists" className="btn-browse">
-                {t('Browse Directory →', 'ባለሙያዎችን ይመልከቱ →')}
-              </Link>
-              <Link href="/packages" className="btn-package">
-                + {t('Buy Package', 'ጥቅል ይግዙ')}
-              </Link>
-            </div>
-
-            {/* 2x2 Clean Features Grid */}
-            <div className="chat-features-grid">
-              <div className="chat-feature-chip">
-                <Shield size={14} className="chip-icon" />
-                <span>{t('Strict confidentiality', 'ሙሉ ሚስጥራዊነት')}</span>
-              </div>
-              <div className="chat-feature-chip">
-                <Mic size={14} className="chip-icon" />
-                <span>{t('Text & voice notes', 'ጽሑፍና ድምፅ')}</span>
-              </div>
-              <div className="chat-feature-chip">
-                <Calendar size={14} className="chip-icon" />
-                <span>{t('Book live sessions', 'የቀጠሮ ሰሌዳ')}</span>
-              </div>
-              <div className="chat-feature-chip">
-                <CreditCard size={14} className="chip-icon" />
-                <span>{t('Telebirr & CBE verified', 'ቴሌብርና ንግድ ባንክ')}</span>
-              </div>
-            </div>
-
-            {/* Subtle footnote */}
-            <p className="chat-footer-note">
-              {t(
-                'Packages stay with your account wallet and can be purchased before choosing a practitioner. Newly registered practices appear as soon as credentials are reviewed by administrators.',
-                'የገዟቸው ጥቅሎች በመለያዎ ውስጥ ይቀመጣሉ። አዳዲስ ባለሙያዎች ፈቃዳቸው ሲረጋገጥ ወዲያውኑ በዝርዝሩ ውስጥ ይታያሉ።'
-              )}
-            </p>
+      <div className="pure-fullscreen-chat chat-modern" data-chat-theme={theme}>
+        <nav className="chat-rail" aria-label="Chat navigation">
+          <Link href="/" className="chat-brand" title="Addis Psychology">
+            <Image src="/addis-mark.png" alt="Addis Psychology home" width={38} height={38} unoptimized/>
+          </Link>
+          <div className="chat-rail-links">
+            <Link href="/therapists" aria-label="Therapists" title="Therapists">
+              <Home size={20} />
+            </Link>
+            <Link href="/chat" className="active" aria-label="Conversations" aria-current="page" title="Conversations">
+              <MessageSquare size={20} />
+            </Link>
+            <Link href="/packages" aria-label="Packages" title="Packages">
+              <Package size={20} />
+            </Link>
+            <Link href="/wallet" aria-label="Wallet" title="Wallet">
+              <Wallet size={20} />
+            </Link>
           </div>
-        </div>
-      </main>
+          <div className="chat-rail-bottom">
+            <button
+              type="button"
+              className="chat-rail-theme"
+              onClick={cycleTheme}
+              title={t(`Theme: ${theme}`, `ገጽታ: ${theme}`)}
+              aria-label={t(`Switch theme: ${theme}`, `ገጽታ ቀይር`)}
+            >
+              {theme === 'white' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Palette size={18} />}
+            </button>
+            <Link href="/account" className="chat-rail-account" aria-label="My account" title="My account">
+              <UserRound size={20} />
+            </Link>
+          </div>
+        </nav>
+        <main className="chat-start">
+          <section className="chat-start-card" aria-live="polite">
+            <div className="chat-welcome-symbol">
+              <MessageSquare size={29} />
+              <span>
+                <Sparkles size={15} />
+              </span>
+            </div>
+            <span className="chat-overline">ADDIS PSYCHOLOGY / {t('YOUR SPACE TO TALK', 'የመወያያ ቦታዎ')}</span>
+            <h1>
+              {ownTherapistId
+                ? t('Your conversations, all in one place.', 'ውይይቶችዎ በአንድ ቦታ።')
+                : loading
+                ? t('Making room for you…', 'ለእርስዎ ቦታ እያዘጋጀን ነው…')
+                : directoryError
+                ? t('Let’s reconnect.', 'እንደገና እንገናኝ።')
+                : t('Good things start with a conversation.', 'ጥሩ ነገሮች በውይይት ይጀምራሉ።')}
+            </h1>
+            <p>
+              {ownTherapistId
+                ? t('Open your therapist workspace to connect with your clients.', 'ከደንበኞችዎ ጋር ለመወያየት ፖርታልዎን ይክፈቱ።')
+                : directoryError ||
+                  (loading
+                    ? t('Your therapist directory will appear here shortly.', 'የባለሙያዎች ዝርዝር በቅርቡ ይታያል።')
+                    : t(
+                        'Find someone who understands. Connect with an approved therapist through private text and voice notes, at your own pace.',
+                        'የሚረዳዎትን ባለሙያ ያግኙ። በግል ጽሑፍና ድምፅ መልዕክት በእርስዎ ጊዜ ይገናኙ።'
+                      ))}
+            </p>
+            {directoryError && (
+              <button className="solid" onClick={() => void refreshDirectory()}>
+                {t('Try again', 'እንደገና ሞክር')}
+              </button>
+            )}
+            {!loading && (
+              <div className="chat-start-actions">
+                <Link href={ownTherapistId ? '/portal' : '/therapists'}>
+                  {ownTherapistId ? t('Open your workspace', 'ፖርታልዎን ይክፈቱ') : t('Find your therapist', 'ባለሙያዎን ይፈልጉ')}
+                  <ArrowUpRight size={17} />
+                </Link>
+                <Link href="/packages">
+                  {t('Explore packages', 'ጥቅሎችን ይመልከቱ')}
+                  <Plus size={16} />
+                </Link>
+              </div>
+            )}
+            {!ownTherapistId && (
+              <div className="chat-start-balance">
+                <MessageSquare size={15} />
+                <strong>{userCredits.texts}</strong> {t('texts', 'ጽሑፎች')}
+                <span>·</span>
+                <Mic size={15} />
+                <strong>{(userCredits.voiceSeconds / 60).toFixed(1)}</strong> {t('voice min', 'የድምፅ ደቂቃ')}
+                <Link href="/wallet">{t('My wallet', 'ቀሪ ሂሳብ')}</Link>
+              </div>
+            )}
+            <div className="chat-start-features">
+              <span>
+                <Shield size={14} />
+                {t('Private conversations', 'የግል ውይይቶች')}
+              </span>
+              <span>
+                <Mic size={14} />
+                {t('Text & voice', 'ጽሑፍና ድምፅ')}
+              </span>
+              <span>
+                <CreditCard size={14} />
+                {t('No subscription', 'ያለ ወርሃዊ ምዝገባ')}
+              </span>
+            </div>
+            {!loading && !ownTherapistId && (
+              <p className="chat-start-footnote">
+                {t(
+                  'You can buy credits before choosing a therapist. New practitioners appear after administrator approval.',
+                  'ባለሙያ ከመምረጥዎ በፊት ጥቅል መግዛት ይችላሉ። አዳዲስ ባለሙያዎች ከተፈቀደላቸው በኋላ ይታያሉ።'
+                )}
+              </p>
+            )}
+          </section>
+        </main>
+      </div>
     );
   }
 
   return (
-    <div className="pure-fullscreen-chat">
-      {/* ── MESSENGER CANVAS (NO BIG TOP BAR AT ALL) ── */}
-      <div className={`chat-workspace-grid ${showMobileList ? 'mobile-show-sidebar' : ''}`}>
+    <div className="pure-fullscreen-chat chat-modern" data-chat-theme={theme}>
+      <nav className="chat-rail" aria-label={t('Chat navigation', 'የውይይት ማውጫ')}>
+        <Link href="/" className="chat-brand" title="Addis Psychology">
+          <Image src="/addis-mark.png" alt="Addis Psychology home" width={38} height={38} unoptimized/>
+        </Link>
+        <div className="chat-rail-links">
+          <Link href="/therapists" title="Therapists" aria-label="Therapists">
+            <Home size={20} />
+          </Link>
+          <Link href="/chat" className="active" title="Conversations" aria-label="Conversations" aria-current="page">
+            <MessageSquare size={20} />
+          </Link>
+          <Link href="/packages" title="Packages" aria-label="Packages">
+            <Package size={20} />
+          </Link>
+          <Link href="/appointments" title="Bookings" aria-label="Bookings">
+            <Calendar size={20} />
+          </Link>
+          <Link href="/wallet" title="Wallet" aria-label="Wallet">
+            <Wallet size={20} />
+          </Link>
+        </div>
+        <div className="chat-rail-bottom">
+          <button
+            type="button"
+            className="chat-rail-theme"
+            onClick={cycleTheme}
+            title={t(`Theme: ${theme}`, `ገጽታ: ${theme}`)}
+            aria-label={t(`Switch theme: ${theme}`, `ገጽታ ቀይር`)}
+          >
+            {theme === 'white' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Palette size={18} />}
+          </button>
+          <Link href="/account" className="chat-rail-account" title="My account" aria-label="My account">
+            <UserRound size={20} />
+          </Link>
+        </div>
+      </nav>
 
+      {/* ── MESSENGER CANVAS ── */}
+      <div className={`chat-workspace-grid ${showMobileList ? 'mobile-show-sidebar' : ''}`}>
         {/* ── LEFT: CONVERSATION LIST (SIDEBAR) ── */}
-        <aside className="chat-native-sidebar"><div className="chat-list-intro"><span className="eyebrow">YOUR SPACE TO CONNECT</span><h1>Let’s talk.</h1><p>{people.filter(p => getTherapistAvailability(p.id).isOnline).length} therapists online now. Choose any therapist. Buy a package to send private text and voice notes.</p><Link href="/packages" className="care-back">View messaging packages →</Link></div><div className="chat-list-filters"><button aria-pressed={!onlineOnly} onClick={() => setOnlineOnly(false)}>All therapists</button><button aria-pressed={onlineOnly} onClick={() => setOnlineOnly(true)}>Online now</button></div>
-          {/* Sidebar Top: Search & discreet exit link */}
+        <aside className="chat-native-sidebar">
+          <div className="chat-list-intro">
+            <div className="chat-list-title">
+              <div className="chat-heading-lockup"><h1>{t('Room to talk.', 'ለመወያየት ቦታ።')}</h1><Image src="/addis-mark.png" alt="Addis Psychology" width={45} height={45} unoptimized/></div>
+              <Link href="/therapists" className="chat-new" aria-label="Find a therapist" title="Find a therapist">
+                <Plus size={19} />
+              </Link>
+            </div>
+            <p>
+              <span className="chat-live-dot" />
+              {people.filter(p => getTherapistAvailability(p.id).isOnline).length}{' '}
+              {t('therapists online', 'ባለሙያዎች በመስመር ላይ')}
+            </p>
+          </div>
+
           <div className="native-sidebar-header">
+            <Search size={17} aria-hidden="true" />
             <input
               type="search"
-              placeholder={t('Search therapists…', 'ባለሙያ ፈልግ…')}
+              aria-label={t('Search therapists', 'ባለሙያ ፈልግ')}
+              placeholder={t('Name, specialty, language…', 'ስም፣ ሙያ፣ ቋንቋ…')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
             />
-            {/* Small discreet exit button */}
             <Link
               href="/therapists"
               className="discreet-exit-btn"
@@ -386,86 +577,185 @@ function TrueFullscreenChat() {
             </Link>
           </div>
 
-          <div className="native-contacts-scroll">{!people.some(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) && (!onlineOnly || getTherapistAvailability(p.id).isOnline)) && <div className="care-empty"><h3>{onlineOnly ? "No one is online just now." : "No matching therapists."}</h3><p>You can leave a message for a later reply.</p><button className="care-back" onClick={() => { setOnlineOnly(false); setSearchQuery(''); }}>See all therapists</button></div>}
+          <div className="chat-list-filters">
+            <button aria-pressed={!onlineOnly} onClick={() => setOnlineOnly(false)}>
+              {t('All therapists', 'ሁሉም ባለሙያዎች')}
+              <span>{people.length}</span>
+            </button>
+            <button aria-pressed={onlineOnly} onClick={() => setOnlineOnly(true)}>
+              <span className="chat-live-dot" />
+              {t('Online', 'በመስመር ላይ')}
+            </button>
+          </div>
+
+          <div className="connection-tabs" aria-label="Care circle filters">{(['all','ongoing','saved'] as const).map(filter=><button key={filter} aria-pressed={connectionFilter===filter} onClick={()=>setConnectionFilter(filter)}>{filter==='all'?t('Explore','ፈልግ'):filter==='ongoing'?t('My chats','ውይይቶቼ'):t('Saved','የተቀመጡ')}</button>)}</div>
+          <label className="connection-sort"><SlidersHorizontal size={13}/>{t('Sort by','ደርድር')}<select aria-label="Sort therapists" value={sortBy} onChange={e=>setSortBy(e.target.value)}><option value="available">{t('Availability first','ዝግጁ የሆኑ')}</option><option value="name">{t('Name A–Z','በስም')}</option><option value="experience">{t('Experience','ልምድ')}</option></select></label>
+          <div className="chat-section-label">{t('YOUR CARE CONNECTIONS', 'የእርስዎ ባለሙያዎች')}</div>
+          <div className="native-contacts-scroll">
+            {!people.some(matchesConnection) && (
+              <div className="care-empty">
+                <h3>{connectionFilter==='saved'?t('Your circle starts here.','ባለሙያ ያስቀምጡ።'):connectionFilter==='ongoing'?t('A first hello awaits.','ውይይት ይጀምሩ።'):onlineOnly?t('A little quiet right now.','አሁን ዝግጁ የለም።'):t('Let’s try another search.','ሌላ ቃል ይፈልጉ።')}</h3>
+                <p>{connectionFilter==='saved'?t('Tap a heart to keep a therapist close. Saved on this device.','ባለሙያ ለማስቀመጥ ልቡን ይጫኑ።'):connectionFilter==='ongoing'?t('Your started conversations will appear here.','የጀመሯቸው ውይይቶች እዚህ ይታያሉ።'):t('Search by name, specialty, or language. You can message while a therapist is away.','በስም፣ በሙያ ወይም በቋንቋ ይፈልጉ።')}</p>
+                <button
+                  className="care-back"
+                  onClick={() => {
+                    setOnlineOnly(false);
+                    setConnectionFilter('all');
+                    setSearchQuery('');
+                  }}
+                >
+                  See all therapists
+                </button>
+              </div>
+            )}
             {people
-              .filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) && (!onlineOnly || getTherapistAvailability(p.id).isOnline))
-              .sort((a,b) => Number(getTherapistAvailability(b.id).isOnline) - Number(getTherapistAvailability(a.id).isOnline))
+              .filter(matchesConnection)
+              .sort(
+                (a, b) =>
+                  sortBy==='name'?a.name.localeCompare(b.name):sortBy==='experience'?b.yearsExperience-a.yearsExperience:Number(getTherapistAvailability(b.id).isOnline) - Number(getTherapistAvailability(a.id).isOnline)
+              )
               .map(p => {
                 const isSelected = p.id === selectedId;
                 const avail = getTherapistAvailability(p.id);
-                const conversation=conversations.find(c=>c.therapist_id===p.id && c.client_id===userId);
-                const msgCount=conversation?unreadConversation(conversation.id):0;
+                const conversation = conversations.find(c => c.therapist_id === p.id && c.client_id === userId);
+                const msgCount = conversation ? unreadConversation(conversation.id) : 0;
 
                 return (
-                  <button
-                    key={p.id}
-                    className={`native-contact-item ${isSelected ? 'selected' : ''}`}
-                    onClick={() => {
-                      setPurchaseNotice('');
-                      setErrorMessage('');
-                      setSelectedId(p.id);
-                      setShowMobileList(false);
-                    }}
-                  >
-                    <div className="native-avatar-wrap">
+                  <div key={p.id} className={`native-contact-item ${isSelected ? 'selected' : ''}`}>
+                    <button
+                      type="button"
+                      className="native-avatar-wrap chat-bio-trigger"
+                      aria-label={t(`About ${p.name}`, `ስለ ${p.name}`)}
+                      onClick={() => setBioId(p.id)}
+                    >
                       <Photo id={p.id} name={p.name} src={settings(p.id).photo} />
                       <span className={`native-dot ${avail.isOnline ? 'online' : ''}`} />
-                    </div>
-                    <div className="native-contact-details">
+                    </button>
+                    <button
+                      type="button"
+                      className="native-contact-details chat-contact-select"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setPurchaseNotice('');
+                        setErrorMessage('');
+                        setSelectedId(p.id);
+                        setShowMobileList(false);
+                      }}
+                    >
                       <div className="native-name-row">
                         <strong>{p.name}</strong>
                         {msgCount > 0 && <span className="native-count-badge">{msgCount}</span>}
                       </div>
-                      <small className="native-title-line">{p.title}</small>
+                      <small className="native-title-line">{p.title}</small><span className="connection-specialties">{p.specialties.slice(0,2).join(" · ")}</span>
                       <span className="native-avail-line">
-                        {avail.isOnline?`🟢 ${t('Online · available','በመስመር ላይ · ዝግጁ')}`:`⚪ ${t(`Offline · Hours ${avail.start}–${avail.end}`,`የሥራ ሰዓት: ${avail.start}–${avail.end}`)}`}
+                        {messages.filter(m => m.therapist === p.id).at(-1)?.text ||
+                          (avail.isOnline
+                            ? t('Available to connect', 'ለመወያየት ዝግጁ')
+                            : `${chatClock(avail.start).western} – ${chatClock(avail.end).western}`)}
                       </span>
-                    </div>
-                  </button>
+                    </button>
+                    <button className="connection-save" aria-label={savedTherapists.includes(p.id)?`Unsave ${p.name}`:`Save ${p.name}`} aria-pressed={savedTherapists.includes(p.id)} onClick={()=>toggleSaved(p.id)}><Heart size={16} fill={savedTherapists.includes(p.id)?"currentColor":"none"}/></button>
+                  </div>
                 );
               })}
+          </div>
+
+          <div className="chat-sidebar-bottom"><Link className="assessment-chat-library-link" href="/assessments">Explore self-screening ↗</Link>
+            <div className="chat-package-teaser">
+              <div className="chat-teaser-top">
+                <span className="chat-teaser-icon">
+                  <Sparkles size={17} />
+                </span>
+                {userId && (
+                  <span className="chat-teaser-balance">
+                    {credits.texts} {t('texts', 'ጽሑፍ')} · {(credits.voiceSeconds / 60).toFixed(1)}m
+                  </span>
+                )}
+              </div>
+              <strong>{t('A little room to talk.', 'ለመወያየት ቦታ።')}</strong>
+              <p>{t('Text or voice. Instant top up inside chat.', 'ጽሑፍ ወይም ድምፅ። በቀጥታ እዚሁ ይግዙ።')}</p>
+              <button
+                type="button"
+                className="chat-teaser-btn"
+                onClick={() => openPackageModal()}
+              >
+                {hasCredits ? t('Top up credits', 'ክሬዲት ይጨምሩ') : t('Buy a package', 'ጥቅል ይግዙ')}
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
+            <span className="chat-private-caption">
+              <LockKeyhole size={12} />
+              {t('Your space. Your conversation.', 'የእርስዎ ቦታ። የእርስዎ ውይይት።')}
+            </span>
           </div>
         </aside>
 
         {/* ── RIGHT / CENTER: ACTIVE CHAT THREAD ── */}
         <section className="chat-native-main">
-          {/* Authentic Native Chat Header */}
           <header className="native-chat-header">
-            {/* Mobile back to contacts button */}
             <button
               type="button"
               className="native-mobile-back"
               onClick={() => setShowMobileList(true)}
               aria-label={t('Back to chats', 'ወደ ውይይቶች')}
             >
-              ←
+              <ArrowLeft size={20} />
             </button>
 
-            {/* Well-Aligned Profile Photo + Name + Online Status */}
             <div className="native-profile-group">
-              <div className="native-avatar-wrap">
+              <button
+                type="button"
+                className="native-avatar-wrap chat-bio-trigger"
+                onClick={() => setBioId(selectedId)}
+                aria-label={t(`About ${activePerson.name}`, `ስለ ${activePerson.name}`)}
+                title={t('View therapist profile', 'የባለሙያውን መገለጫ ይመልከቱ')}
+              >
                 <Photo id={selectedId} name={activePerson.name} src={s.photo} />
                 <span className={`native-dot ${isAvailableNow ? 'online' : ''}`} />
-              </div>
-              <div className="native-profile-text">
+              </button>
+              <div className="native-profile-text"><span className="thread-eyebrow">{t("YOUR CARE CONNECTION","የእርስዎ ባለሙያ")}</span>
                 <div className="native-name-inline">
                   <h2>{activePerson.name}</h2>
-                  {activePerson.badge && (
-                    <span className="admin-badge green mini-badge">{activePerson.badge}</span>
-                  )}
+                  {activePerson.badge && <span className="admin-badge green mini-badge">{activePerson.badge}</span>}
                 </div>
-                <div className="native-status-inline">
+                <button className="thread-profile-link" onClick={()=>setBioId(selectedId)}>{t("Meet your therapist","ስለ ባለሙያዎ")} <ArrowUpRight size={11}/></button><div className="native-status-inline">
                   <span className={`native-dot-mini ${isAvailableNow ? 'online' : ''}`} />
                   <span className="status-countdown-label">
-                    {isAvailableNow?t('Online · available','በመስመር ላይ · ዝግጁ'):t(`Offline · Message anytime`,`ከመስመር ውጭ · መልዕክት ይተዉ`)}
+                    {isAvailableNow
+                      ? t('Online · available', 'በመስመር ላይ · ዝግጁ')
+                      : t('Offline · Message anytime', 'ከመስመር ውጭ · መልዕክት ይተዉ')}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Right Header Actions: Theme toggle, Consultation link & Discreet exit */}
             <div className="native-header-actions">
-              <button type="button" className="native-book-icon-btn" aria-label="Start audio call" onClick={() => { void ensureConversation(selectedId).then(requestCall).catch(error => setErrorMessage(error.message)); }}>📞</button>
+              {userId && (
+                <button
+                  type="button"
+                  className="native-header-credit-pill"
+                  onClick={() => openPackageModal()}
+                  title={t('Quick buy credits', 'ጥቅል ይግዙ')}
+                >
+                  <span>
+                    {credits.texts}t · {(credits.voiceSeconds / 60).toFixed(1)}m
+                  </span>
+                  <strong>+ {t('Buy', 'ግዛ')}</strong>
+                </button>
+              )}
+              <button
+                type="button"
+                className="native-book-icon-btn"
+                title="Start audio call"
+                aria-label="Start audio call"
+                onClick={() => {
+                  void ensureConversation(selectedId)
+                    .then(requestCall)
+                    .catch(error => setErrorMessage(error.message));
+                }}
+              >
+                <Phone size={18} />
+              </button>
               <button
                 type="button"
                 className="native-theme-chip"
@@ -473,18 +763,13 @@ function TrueFullscreenChat() {
                 title={t(`Theme: ${theme}. Click to switch.`, `ገጽታ: ${theme}`)}
                 aria-label={t(`Current theme: ${theme}`, `አሁን ያለው ገጽታ: ${theme}`)}
               >
-                {theme === 'white' ? '☀' : theme === 'dark' ? '🌙' : '🎨'}
+                {theme === 'white' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Palette size={18} />}
               </button>
 
-              <Link
-                href={`/schedule/${selectedId}`}
-                className="native-book-icon-btn"
-                title={t('Book Live Consultation', 'ቀጠሮ ያዙ')}
-              >
-                📅
+              <Link href={`/schedule/${selectedId}`} className="native-book-icon-btn" title={t('Book Live Consultation', 'ቀጠሮ ያዙ')}>
+                <Calendar size={18} />
               </Link>
 
-              {/* Small discreet exit button to access main site */}
               <Link
                 href="/therapists"
                 className="discreet-exit-btn"
@@ -496,16 +781,33 @@ function TrueFullscreenChat() {
             </div>
           </header>
 
-          {/* Chat Stream with Authentic WhatsApp/Telegram Doodle Wallpaper */}
           <div className="native-wallpaper-canvas" aria-label={t('Chat message history', 'የመልዕክት ታሪክ')}>
-            {/* Shift hours & Clinical discretion notice */}
+          {!isAvailableNow && (
+            <ChatAvailability
+              settings={s}
+              now={clock}
+              onMessage={() => {
+                if (!userId || !credits.texts) {
+                  openPackageModal();
+                } else {
+                  composerRef.current?.focus();
+                }
+              }}
+            />
+          )}
+
+
             <div className="therapist-discretion-note">
               <span>
-                ℹ️ {t(`Chat hours: ${s.chatStart}–${s.chatEnd} (Addis Ababa). These are practice hours; replies depend on your practitioner.`, `የሥራ ሰዓት: ${s.chatStart}–${s.chatEnd}። ባለሙያው እንደ አስፈላጊነቱ ከተጠቀሰው ሰዓት በላይ ሊቆዩ ይችላሉ።`)}
+                <Headphones size={14} /> {chatClock(s.chatStart).western} – {chatClock(s.chatEnd).western} ·{' '}
+                {t('Addis Ababa', 'አዲስ አበባ')}
+                <span className="chat-hours-ethiopian">
+                  {chatClock(s.chatStart, lang === 'am').ethiopian} – {chatClock(s.chatEnd, lang === 'am').ethiopian} ·{' '}
+                  {t('Ethiopian clock', 'የኢትዮጵያ ሰዓት')}
+                </span>
               </span>
             </div>
 
-            {/* Credit Depleted Alert: Tells clients they cannot communicate until top up */}
             {!hasCredits && (
               <div className="credit-depleted-alert-card">
                 <div className="alert-content-left">
@@ -517,40 +819,83 @@ function TrueFullscreenChat() {
                     )}
                   </p>
                 </div>
-                {userId ? <button
-                  type="button"
-                  className="solid compact alert-action-btn"
-                  onClick={() => setQuickPackageModal(true)}
-                >
-                  + {t('Buy a package', 'ጥቅል ይግዙ')}
-                </button> : <Link className="solid compact alert-action-btn" href={`/account?next=${encodeURIComponent(`/chat?therapist=${selectedId}`)}`}>Sign in / Create account →</Link>}
+                {userId ? (
+                  <button
+                    type="button"
+                    className="solid compact alert-action-btn"
+                    onClick={() => openPackageModal()}
+                  >
+                    + {t('Buy a package', 'ጥቅል ይግዙ')}
+                  </button>
+                ) : (
+                  <Link
+                    className="solid compact alert-action-btn"
+                    href={`/account?next=${encodeURIComponent(`/chat?therapist=${selectedId}`)}`}
+                  >
+                    Sign in / Create account →
+                  </Link>
+                )}
               </div>
             )}
 
             <div className="native-date-bubble">
-              <span>{t('TODAY · CONFIDENTIAL COUNSELING', 'ዛሬ · ሚስጥራዊ የሕክምና ውይይት')}</span>
+              <span>
+                {params.get('screen') === 'chat-design'
+                  ? 'LOCAL PREVIEW · SAMPLE CONVERSATION'
+                  : t('Your conversation', 'የእርስዎ ውይይት')}
+              </span>
             </div>
 
             {!thread.length && (
               <div className="native-empty-box">
-                <span style={{ fontSize: '28px' }}>💬</span>
-                <h3>{t('Safe & Private Sanctuary', 'አስተማማኝ መጠጊያ')}</h3>
+                <div className="chat-welcome-symbol">
+                  <MessageSquare size={29} />
+                  <span>
+                    <Sparkles size={15} />
+                  </span>
+                </div>
+                <span className="chat-overline">{t('A SPACE JUST FOR YOU', 'ለእርስዎ ብቻ የተዘጋጀ ቦታ')}</span>
+                <h3>{t('A conversation can\nmake a difference.', 'ውይይት ለውጥ\nሊያመጣ ይችላል።')}</h3>
                 <p>
-                  {!hasCredits ? t('Choose a messaging package to start. Your credits work with every approved therapist.', 'ውይይት ለመጀመር የመልዕክት ጥቅል ይግዙ። ክሬዲትዎ ከሁሉም ከተፈቀደላቸው ባለሙያዎች ጋር ይሰራል።') : isAvailableNow
+                  {!hasCredits
+                    ? t(
+                        'Choose a messaging package to start. Your credits work with every approved therapist.',
+                        'ውይይት ለመጀመር የመልዕክት ጥቅል ይግዙ። ክሬዲትዎ ከሁሉም ከተፈቀደላቸው ባለሙያዎች ጋር ይሰራል።'
+                      )
+                    : isAvailableNow
                     ? t(
                         `${activePerson.name} is online. Type a message or hold the mic button to record a voice note.`,
                         `${activePerson.name} አሁን በመስመር ላይ ናቸው። ጽሑፍ ይጻፉ ወይም ማይክሮፎኑን ተጭነው ይያዙ።`
                       )
                     : t(
-                        `${activePerson.name} reviews messages daily between ${s.chatStart} and ${s.chatEnd}.`,
-                        `${activePerson.name} በየቀኑ ከ ${s.chatStart} እስከ ${s.chatEnd} መልዕክቶችን ያያሉ።`
+                        `Leave ${activePerson.name} a message now. They can respond when they’re back.`,
+                        `ለ ${activePerson.name} አሁኑኑ መልዕክት ይተዉ። ሲመለሱ መልስ ሊሰጡ ይችላሉ።`
                       )}
                 </p>
+                {hasCredits && (
+                  <div className="chat-starter-list">
+                    {[
+                      t('I’d like to talk about how I’m feeling.', 'ስለ ስሜቴ መነጋገር እፈልጋለሁ።'),
+                      t('I’m not sure where to start.', 'ከየት እንደምጀምር አላውቅም።'),
+                    ].map(prompt => (
+                      <button
+                        key={prompt}
+                        onClick={() => {
+                          setInputText(prompt);
+                          composerRef.current?.focus();
+                        }}
+                      >
+                        {prompt}
+                        <ArrowUpRight size={16} />
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {!hasCredits && (
                   <button
                     className="solid compact"
                     style={{ marginTop: '10px' }}
-                    onClick={() => setQuickPackageModal(true)}
+                    onClick={() => openPackageModal()}
                   >
                     + {t('Add Voice & Text Package', 'የቻት ጥቅል ይግዙ')}
                   </button>
@@ -558,7 +903,6 @@ function TrueFullscreenChat() {
               </div>
             )}
 
-            {/* Render Messages */}
             <AnimatePresence initial={false}>
               {thread.map(m => {
                 const isMe = m.from === 'client';
@@ -572,24 +916,34 @@ function TrueFullscreenChat() {
                     className={`native-msg-row ${isMe ? 'out' : 'in'}`}
                   >
                     <div className="native-bubble">
-                      <small className="native-bubble-author">
-                        {isMe ? t('You', 'እርስዎ') : activePerson.name}
-                      </small>
+                      <small className="native-bubble-author">{isMe ? t('You', 'እርስዎ') : activePerson.name}</small>
                       {m.text && <EditableMessage message={m} mine={isMe} bodyClass="native-bubble-body" />}
                       {m.audio && (
                         <div className="native-bubble-audio">
                           <PrivateAudio src={m.audio} />
-                          {m.durationSeconds && <small>{formatVoiceTime(m.durationSeconds)} {isMe?t('voice min used', 'የድምፅ ደቂቃ ተጠቅመዋል'):t('voice min','የድምፅ ደቂቃ')}</small>}
+                          {m.durationSeconds && (
+                            <small>
+                              {formatVoiceTime(m.durationSeconds)}{' '}
+                              {isMe ? t('of voice credit used', 'የተጠቀሙት የድምፅ ክሬዲት') : t('voice note', 'የድምፅ መልዕክት')}
+                            </small>
+                          )}
                         </div>
                       )}
                       <div className="native-bubble-meta">
-                        <time>
-                          {new Date(m.at).toLocaleTimeString(lang === 'am' ? 'am-ET' : 'en-GB', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                        <time
+                          dateTime={m.at}
+                          title={`${messageClock(m.at).western} · Addis Ababa / ${messageClock(m.at, lang === 'am').ethiopian} · Ethiopian clock`}
+                        >
+                          <span>{messageClock(m.at).western}</span>
+                          <span className="message-ethiopian-time">
+                            {messageClock(m.at, lang === 'am').ethiopian} · {t('Ethiopian', 'ኢትዮጵያ')}
+                          </span>
                         </time>
-                        {isMe && <span className="native-ticks">✓✓</span>}
+                        {isMe && (
+                          <span className="native-ticks" aria-label="Sent">
+                            <CheckCheck size={14} />
+                          </span>
+                        )}
                       </div>
                     </div>
                   </motion.div>
@@ -597,40 +951,45 @@ function TrueFullscreenChat() {
               })}
             </AnimatePresence>
 
+            <AssessmentConversation conversationId={selectedConversationId}/>{process.env.NODE_ENV==='development'&&<details className="assessment-thread-demo"><summary>Try an assessment inside this conversation</summary><AssessmentChatDemo compact/></details>}
             <ConversationActivity state={activity.remote} name={activePerson.name} />
 
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Composer with Push-To-Talk Hold & Release */}
           <footer className="native-composer-dock">
-            {/* Quick Balance & Package Link in Composer */}
             <div className="native-composer-balance-bar" aria-live="polite">
               <span className="balance-tokens">
-                💬 <strong>{credits.texts}</strong> {t('texts', 'ጽሑፎች')} · 🎙️ <strong>{(credits.voiceSeconds / 60).toFixed(1)}</strong> {t('voice min', 'የድምፅ ደቂቃ')}
+                <MessageSquare size={13} /> <strong>{credits.texts}</strong> {t('texts', 'ጽሑፎች')} <span>·</span>{' '}
+                <Mic size={13} /> <strong>{(credits.voiceSeconds / 60).toFixed(1)}</strong>{' '}
+                {t('voice min', 'የድምፅ ደቂቃ')}
               </span>
-              <button
-                type="button"
-                className="balance-topup-btn"
-                onClick={() => setQuickPackageModal(true)}
-              >
-                {t('Messaging information', 'የውይይት መረጃ')}
+              <button type="button" className="balance-topup-btn" onClick={() => openPackageModal()}>
+                <Plus size={13} />
+                {t('Add credits', 'ጥቅል ግዛ')}
               </button>
             </div>
 
-            {/* Low Credit Warning Pill */}
             {isLowCredits && (
               <div className="credit-low-alert-pill" role="status">
                 <span>
-                  ⚠ {t(`Balance: ${credits.texts} texts · ${formatVoiceTime(credits.voiceSeconds)} voice minutes. Top up to keep sending.`, `የቀረው: ${credits.texts} ጽሑፎች · ${formatVoiceTime(credits.voiceSeconds)} የድምፅ ደቂቃ። ለመቀጠል ጥቅል ይግዙ።`)}
+                  ⚠{' '}
+                  {t(
+                    `Balance: ${credits.texts} texts · ${formatVoiceTime(credits.voiceSeconds)} voice minutes. Top up to keep sending.`,
+                    `የቀረው: ${credits.texts} ጽሑፎች · ${formatVoiceTime(credits.voiceSeconds)} የድምፅ ደቂቃ። ለመቀጠል ጥቅል ይግዙ።`
+                  )}
                 </span>
-                <button type="button" onClick={() => setQuickPackageModal(true)}>
+                <button type="button" onClick={() => openPackageModal()}>
                   {t('Top up →', 'ጥቅል ግዛ →')}
                 </button>
               </div>
             )}
 
-            {purchaseNotice && <div role="status" className="native-error-bar">✓ {purchaseNotice}</div>}
+            {purchaseNotice && (
+              <div role="status" className="native-success-bar">
+                ✓ {purchaseNotice}
+              </div>
+            )}
             {errorMessage && (
               <div role="alert" className="native-error-bar">
                 ⚠ {errorMessage}
@@ -638,7 +997,6 @@ function TrueFullscreenChat() {
             )}
 
             {isHoldingVoice && (
-              /* HOLDING VOICE ACTIVE STRIP (TELEGRAM / WHATSAPP PUSH-TO-TALK) */
               <div className={`native-voice-recording-strip ${isSlidToCancel ? 'canceling' : ''}`}>
                 <div className="recording-wave-indicator">
                   <span className="native-recording-pulsar" />
@@ -661,108 +1019,163 @@ function TrueFullscreenChat() {
                 </div>
               </div>
             )}
-              <div className="native-input-bar">
-                <textarea
-                  rows={1}
-                  aria-label={t('Message box', 'የመልዕክት መጻፊያ')}
-                  placeholder={!userId ? t('Sign in to start messaging', 'መልዕክት ለመላክ ይግቡ') : !credits.texts ? t('Buy text credits to send a message', 'ጽሑፍ ለመላክ ጥቅል ይግዙ') : t('Type message… (Enter to send)', 'መልዕክት ይጻፉ…')}
-                  value={inputText}
-                  maxLength={2000}
-                  disabled={isHoldingVoice || !userId || credits.texts <= 0}
-                  onChange={e => { setInputText(e.target.value); activity.typing(Boolean(e.target.value.trim())); }}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendText();
-                    }
-                  }}
-                />
 
-                {/* PUSH-TO-TALK HOLD & RELEASE BUTTON */}
-                <button
-                  type="button"
-                  className={`native-mic-hold-btn ${isHoldingVoice ? 'recording' : ''}`}
-                  onPointerDown={handleVoicePointerDown}
-                  onPointerMove={handleVoicePointerMove}
-                  onPointerUp={handleVoicePointerUp}
-                  onPointerCancel={handleVoicePointerCancel}
-                  onContextMenu={e => e.preventDefault()}
-                  title={t('Hold finger down to record audio, release to send', 'ተጭነው በመያዝ ድምፅ ይቅረጹ')}
-                  aria-label={t('Hold to record voice message', 'ተጭነው በመያዝ ድምፅ ይቅረጹ')}
-                  disabled={!userId || credits.voiceSeconds <= 0 || sending}
-                >
-                  <Mic size={20} aria-hidden="true" />
-                </button>
+            {userId ? (<div className="native-input-bar">
+              <textarea
+                ref={composerRef}
+                rows={1}
+                aria-label={t('Message box', 'የመልዕክት መጻፊያ')}
+                placeholder={
+                  !userId
+                    ? t('Sign in to start messaging', 'መልዕክት ለመላክ ይግቡ')
+                    : !credits.texts
+                    ? t('Buy text credits to send a message', 'ጽሑፍ ለመላክ ጥቅል ይግዙ')
+                    : t('Type message… (Enter to send)', 'መልዕክት ይጻፉ…')
+                }
+                value={inputText}
+                maxLength={2000}
+                disabled={isHoldingVoice || !userId || credits.texts <= 0}
+                onChange={e => {
+                  setInputText(e.target.value);
+                  activity.typing(Boolean(e.target.value.trim()));
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendText();
+                  }
+                }}
+              />
 
-                <button
-                  type="button"
-                  className="solid native-send-btn"
-                  disabled={sending || !userId || credits.texts <= 0 || !inputText.trim()}
-                  onClick={() => handleSendText()}
-                  aria-label={t('Send message', 'መልዕክት ላክ')}
-                >
-                  <Send size={18} aria-hidden="true" />
-                </button>
-              </div>
-              <small className="voice-composer-hint">{t('Hold to record · Release to send · Slide left to cancel', 'ለመቅዳት ማይክሮፎኑን ይያዙ · ለመላክ ይልቀቁ · ለመሰረዝ ወደ ግራ ይጎትቱ')}</small>
+              <button
+                type="button"
+                className={`native-mic-hold-btn ${isHoldingVoice ? 'recording' : ''}`}
+                onPointerDown={handleVoicePointerDown}
+                onPointerMove={handleVoicePointerMove}
+                onPointerUp={handleVoicePointerUp}
+                onPointerCancel={handleVoicePointerCancel}
+                onContextMenu={e => e.preventDefault()}
+                title={t('Hold finger down to record audio, release to send', 'ተጭነው በመያዝ ድምፅ ይቅረጹ')}
+                aria-label={t('Hold to record voice message', 'ተጭነው በመያዝ ድምፅ ይቅረጹ')}
+                disabled={!userId || credits.voiceSeconds <= 0 || sending}
+              >
+                <Mic size={20} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                className="solid native-send-btn"
+                disabled={sending || !userId || credits.texts <= 0 || !inputText.trim()}
+                onClick={() => handleSendText()}
+                aria-label={t('Send message', 'መልዕክት ላክ')}
+              >
+                <Send size={18} aria-hidden="true" />
+              </button>
+            </div>) : <div className="guest-chat-actions"><Link href={'/account?next='+encodeURIComponent('/chat?therapist='+selectedId)}>Sign in to message <ArrowUpRight size={16}/></Link><button onClick={()=>setGuestDemo(true)}><Mic size={16}/> Try text & voice demo</button></div>}
+            <small className="voice-composer-hint">
+              {userId?t('Hold to record · Release to send · Slide left to cancel', 'ለመቅዳት ማይክሮፎኑን ይያዙ · ለመላክ ይልቀቁ · ለመሰረዝ ወደ ግራ ይጎትቱ'):t('Demo stays on this device. Sign in to contact a therapist.','ሙከራው በዚህ መሣሪያ ብቻ ይቆያል።')}
+            </small>
           </footer>
         </section>
       </div>
 
-      {/* ── QUICK BUY PACKAGE MODAL ── */}
+      {guestDemo&&<GuestChatDemo therapist={selectedId} close={()=>setGuestDemo(false)}/>}
+      {bioId !== null && people.find(p => p.id === bioId) && (
+        <TherapistBio person={people.find(p => p.id === bioId)!} settings={settings(bioId)} close={() => setBioId(null)} />
+      )}
+
       {quickPackageModal && (
-        <Modal title={t('Choose a Voice & Text Package', 'የቻት ጥቅል ይምረጡ')} close={() => setQuickPackageModal(false)}>
-          <div className="package-modal-header-intro">
-            <p>
-              {t(
-                'Your credits work with every approved therapist, including anyone online now. Voice time is charged by recorded seconds, rounded up to the next second.',
-                'ክሬዲትዎ በመስመር ላይ ካሉት ጨምሮ ከሁሉም ከተፈቀደላቸው ባለሙያዎች ጋር ይሰራል። የድምፅ ጊዜ በተቀዳው ሰከንድ ይቀነሳል።'
-              )}
-            </p>
-          </div>
-
-          <div className="package-selection-grid">
-            {bundles.map((b, i) => {
-              const isPopular = i === 1;
-              const discounted = b.price;
-              const tierName =
-                i === 0 ? t('TEXT', 'ጽሑፍ') : i === 1 ? t('VOICE', 'ድምፅ') : t('TEXT + VOICE', 'ጽሑፍ + ድምፅ');
-
-              return (
-                <div key={b.id} className={`package-card ${isPopular ? 'popular' : ''}`}>
-                  {isPopular && (
-                    <span className="package-badge popular-tag">{t('RECOMMENDED', 'ተመራጭ')}</span>
+        <Modal
+          title={
+            modalStep === 'pay'
+              ? t('Complete Your Package Transfer', 'የጥቅል ክፍያውን ያጠናቅቁ')
+              : t('Choose a Voice & Text Package', 'የቻት ጥቅል ይምረጡ')
+          }
+          close={() => setQuickPackageModal(false)}
+        >
+          {modalStep === 'pick' ? (
+            <>
+              <div className="package-modal-header-intro">
+                <p>
+                  {t(
+                    'Your credits work with every approved therapist, including anyone online now. Voice time is charged by recorded seconds, rounded up to the next second.',
+                    'ክሬዲትዎ በመስመር ላይ ካሉት ጨምሮ ከሁሉም ከተፈቀደላቸው ባለሙያዎች ጋር ይሰራል። የድምፅ ጊዜ በተቀዳው ሰከንድ ይቀነሳል።'
                   )}
-                  <span className="package-tier-name">{tierName}</span>
-                  <div className="package-price-wrap">
-                    <strong className="package-amount">{money(discounted)}</strong>
-                  </div>
-                  <ul className="package-features-list">
-                    <li>
-                      💬 <strong>{b.texts}</strong> {t('Text messages', 'የጽሑፍ መልዕክቶች')}
-                    </li>
-                    <li>
-                      🎙️ <strong>{b.voiceSeconds / 60}</strong> {t('Voice minutes', 'የድምፅ ደቂቃዎች')}
-                    </li>
-                    <li>{t('1.50 ETB/text · 7 ETB/voice min', '1.50 ብር/ጽሑፍ · 7 ብር/ድምፅ ደቂቃ')}</li>
-                    <li>🔒 {t('Unused credits never expire', 'ክሬዲት አያልፍበትም')}</li>
-                  </ul>
-                  <button
-                    className={`solid full ${isPopular ? 'primary-pack-btn' : ''}`}
-                    onClick={() => handleInstantBuy(b.id)}
-                  >
-                    ✓ {t('Add Package Now', 'አሁን ይግዙ')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                </p>
+              </div>
 
-          <div className="package-modal-footnote">
-            <small>
-              ℹ️ {t('Paid packages are not enabled. Messaging is currently available without credits.', 'ተግባራዊ ማሳያ: ወዲያውኑ ይሰራል፣ እውነተኛ ክፍያ አያስፈልግም።')}
-            </small>
-          </div>
+              <div className="package-selection-grid">
+                {bundles.map((b, i) => {
+                  const isPopular = b.id === 'comprehensive';
+                  const principal = PACKAGE_PRINCIPAL[b.id as keyof typeof PACKAGE_PRINCIPAL];
+                  const discounted = principal + serviceFee(principal);
+                  const tierName =
+                    i === 0
+                      ? t('TEXT', 'ጽሑፍ')
+                      : i === 1
+                      ? t('VOICE', 'ድምፅ')
+                      : b.id === 'comprehensive'
+                      ? t('COMPREHENSIVE', 'ሁሉን አቀፍ')
+                      : t('TEXT + VOICE', 'ጽሑፍ + ድምፅ');
+
+                  return (
+                    <div key={b.id} className={`package-card ${isPopular ? 'popular' : ''}`}><PackageArtwork kind={b.id as PackageKind}/>
+                      {isPopular && <span className="package-badge popular-tag">{t('RECOMMENDED', 'ተመራጭ')}</span>}
+                      <span className="package-tier-name">{tierName}</span>
+                      <div className="package-price-wrap">
+                        <strong className="package-amount">{moneyCents(discounted)}</strong>
+                      </div>
+                      <ul className="package-features-list">
+                        <li>
+                          💬 <strong>{b.texts}</strong> {t('Text messages', 'የጽሑፍ መልዕክቶች')}
+                        </li>
+                        <li>
+                          🎙️ <strong>{b.voiceSeconds / 60}</strong> {t('Voice minutes', 'የድምፅ ደቂቃዎች')}
+                        </li>
+                        <li>{t('3 ETB/text · 12 ETB/voice min', '3 ብር/ጽሑፍ · 12 ብር/ድምፅ ደቂቃ')}</li>
+                        <li>{t('5% service fee included', '5% የአገልግሎት ክፍያ ተካትቷል')}</li>
+                      </ul>
+                      <button
+                        type="button"
+                        className={`solid full ${isPopular ? 'primary-pack-btn' : ''}`}
+                        onClick={() => handleSelectBundle(b.id as PackageKind)}
+                      >
+                        {t('Select & pay now', 'ይምረጡና ይክፈሉ')} <ArrowUpRight size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="package-modal-footnote">
+                <small>
+                  {t(
+                    'Pay with Telebirr or CBE right here without leaving your chat. Replies do not use your credits.',
+                    'ከውይይትዎ ሳይወጡ በቴሌብር ወይም በንግድ ባንክ እዚሁ ይክፈሉ።'
+                  )}
+                </small>
+              </div>
+            </>
+          ) : (
+            <div className="care-modern chat-modal-checkout">
+              <button type="button" className="care-back modal-back-btn" onClick={() => setModalStep('pick')}>
+                <ArrowLeft size={15} /> {t('Choose another package', 'ሌላ ጥቅል ይምረጡ')}
+              </button>
+              <PaymentCheckout
+                kind={modalBundle}
+                returnPath={`/chat?therapist=${selectedId}`}
+                onSuccess={() => {
+                  setErrorMessage('');
+                  setPurchaseNotice(
+                    t(
+                      'Transfer submitted! Credits arrive after verification.',
+                      'የክፍያ ማረጋገጫ ተልኳል። ከተረጋገጠ በኋላ ክሬዲት ይጨመራል።'
+                    )
+                  );
+                }}
+              />
+            </div>
+          )}
         </Modal>
       )}
     </div>
@@ -776,6 +1189,5 @@ export default function ChatPage() {
     </Suspense>
   );
 }
-
 
 

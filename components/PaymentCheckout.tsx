@@ -1,39 +1,356 @@
 'use client';
-import { useState } from 'react';
+/* eslint-disable @next/next/no-img-element -- Receipt previews use temporary local blob URLs before upload. */
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Copy, ArrowRight } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  ImagePlus,
+  Landmark,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { authenticatedFetch } from '@/lib/supabase';
 import { usePlatform } from './Platform';
 import { PACKAGE_PRINCIPAL, PAYEE, PAYMENT_DESTINATIONS, moneyCents, serviceFee } from '@/lib/payment-policy';
-export default function PaymentCheckout({ kind = 'text' }: { kind?: 'text' | 'voice' | 'comprehensive' | 'combined' }) {
+
+type PackageKind = 'text' | 'voice' | 'comprehensive' | 'combined';
+
+const PACKAGE_META: Record<PackageKind, { label: string; credits: string }> = {
+  text: { label: 'Text Package', credits: '100 text messages' },
+  voice: { label: 'Voice Package', credits: '60 voice minutes' },
+  comprehensive: { label: 'Comprehensive Care', credits: '250 texts + 15 voice min' },
+  combined: { label: 'Text + Voice Bundle', credits: '100 texts + 60 voice min' },
+};
+
+const MAX_BYTES = 3 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+export default function PaymentCheckout({
+  kind = 'text',
+  returnPath,
+  onSuccess,
+}: {
+  kind?: PackageKind;
+  returnPath?: string;
+  onSuccess?: () => void;
+}) {
   const { userId, refreshWallet } = usePlatform();
   const [method, setMethod] = useState<'telebirr' | 'cbe'>('telebirr');
-  const [screenshot, setScreenshot] = useState<File | null>(null);
+  const [screenshot, setScreenshot] = useState<{ file: File; url: string } | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [submittedKind, setSubmittedKind] = useState<string | null>(null);
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
+
+  const previewUrl = screenshot?.url;
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const principal = PACKAGE_PRINCIPAL[kind];
-  const packageLabel = kind === 'comprehensive' ? '250 texts + 15 min voice' : kind === 'combined' ? 'text + voice' : kind;
-  if (submitted) return <section className="care-card payment-success" role="status"><CheckCircle2 size={38} /><span className="eyebrow">TRANSFER SUBMITTED</span><h2>We’ll take it from here.</h2><p>Addis Psychology will verify your transfer. Your {packageLabel} credits will appear in your wallet once approved.</p><Link className="solid" href="/wallet">Track my payment <ArrowRight size={16} /></Link><Link href="/therapists">Explore therapists while you wait →</Link></section>;
-  return <section className="care-card payment-checkout"><span className="eyebrow">YOUR {packageLabel.toUpperCase()} PACKAGE</span><h2>One simple transfer.</h2><p>Pay the total below, then upload a screenshot of your payment receipt.</p>
-    <dl className="payment-breakdown"><div><dt>Package</dt><dd>{moneyCents(principal)}</dd></div><div><dt>Service fee · 5%</dt><dd>{moneyCents(serviceFee(principal))}</dd></div><div className="payment-total"><dt>Total to pay</dt><dd>{moneyCents(principal + serviceFee(principal))}</dd></div></dl>
-    {!userId ? <Link className="solid" href="/account?next=/packages">Sign in to continue <ArrowRight size={16} /></Link> : <form onSubmit={async e => {
-      e.preventDefault(); if (busy) return; setBusy(true); setNotice('');
-      try {
-        if (!screenshot || screenshot.size > 3 * 1024 * 1024) throw new Error('Choose a payment screenshot under 3 MB.');
-        const form = new FormData();
-        form.set('action', 'payment'); form.set('kind', kind); form.set('method', method); form.set('screenshot', screenshot);
-        await authenticatedFetch('/api/wallet', { method: 'POST', body: form });
-        setSubmitted(true); await refreshWallet();
-      } catch (error) { setNotice(error instanceof Error ? error.message : 'Please try again.'); }
-      finally { setBusy(false); }
-    }}>
-      <span className="checkout-step">01 / CHOOSE HOW TO PAY</span><div className="account-tabs"><button type="button" aria-pressed={method === 'telebirr'} onClick={() => { setMethod('telebirr'); setCopied(false); }}>Telebirr</button><button type="button" aria-pressed={method === 'cbe'} onClick={() => { setMethod('cbe'); setCopied(false); }}>CBE</button></div>
-      <div className="bank-detail"><span>PACKAGE PAYMENT RECIPIENT</span><strong>{PAYEE}</strong><div className="bank-copy"><code>{PAYMENT_DESTINATIONS[method]}</code><button type="button" aria-label="Copy payment account number" onClick={async () => { try { await navigator.clipboard.writeText(PAYMENT_DESTINATIONS[method]); setCopied(true); } catch { setNotice('Please copy the account number shown above.'); } }}><Copy size={17} /> {copied ? 'Copied' : 'Copy'}</button></div><small>Check the recipient name in your banking app.</small></div>
-      <label><span className="checkout-step">02 / UPLOAD PAYMENT SCREENSHOT</span><input type="file" required accept="image/png,image/jpeg,image/webp" onChange={e => setScreenshot(e.target.files?.[0] || null)} /><small>PNG, JPEG or WebP · maximum 3 MB. Include the recipient, amount, date and transaction details. Only authorized administrators can review this receipt.</small></label>
-      <label className="terms-consent"><input type="checkbox" required /><span>I sent the total to {PAYEE}. Credits are added after verification; the 5% service fee is non-refundable.</span></label>
-      <button className="solid" disabled={busy}>{busy ? 'Submitting…' : 'I’ve paid · submit screenshot'} <ArrowRight size={16} /></button><p className="care-caption">No money is withdrawn here. Never share your PIN or banking code. <Link href="/terms#payments">Payment terms</Link></p>
-    </form>}{notice && <p className="account-notice" role="status">{notice}</p>}
-  </section>;
+  const fee = serviceFee(principal);
+  const totalCents = principal + fee;
+  const totalFormatted = moneyCents(totalCents);
+  const plainAmount = (totalCents / 100).toFixed(2);
+  const meta = PACKAGE_META[kind];
+  const submitted = submittedKind === kind;
+
+  function chooseFile(file: File | null | undefined) {
+    setNotice('');
+    if (!file) return;
+    if (!ALLOWED_TYPES.has(file.type)) {
+      setNotice('Please choose a PNG, JPEG, or WebP screenshot image.');
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setNotice('Screenshot is over 3 MB. Please crop or choose a smaller image.');
+      return;
+    }
+    setScreenshot({ file, url: URL.createObjectURL(file) });
+  }
+
+  async function copyText(value: string, which: 'account' | 'amount') {
+    try {
+      await navigator.clipboard.writeText(value);
+      if (which === 'account') {
+        setCopiedAccount(true);
+        setTimeout(() => setCopiedAccount(false), 2400);
+      } else {
+        setCopiedAmount(true);
+        setTimeout(() => setCopiedAmount(false), 2400);
+      }
+    } catch {
+      setNotice('Could not copy automatically — please select and copy the value shown.');
+    }
+  }
+
+  if (submitted) {
+    return (
+      <section className="care-card payment-success" role="status">
+        <div className="payment-success-badge">
+          <CheckCircle2 size={32} />
+        </div>
+        <span className="eyebrow">TRANSFER SUBMITTED · IN REVIEW</span>
+        <h2>We’ll take it from here.</h2>
+        <p>
+          Addis Psychology is reviewing your {meta.label.toLowerCase()} transfer ({totalFormatted}). Your{' '}
+          <strong>{meta.credits}</strong> will appear in your wallet as soon as it is verified.
+        </p>
+        <div className="payment-success-steps">
+          <span className="done"><Check size={13} /> Receipt uploaded</span>
+          <span className="active">Verifying transfer</span>
+          <span>Credits ready</span>
+        </div>
+        <div className="payment-success-actions">
+          <Link className="solid" href="/wallet">
+            Track in my wallet <ArrowRight size={16} />
+          </Link>
+          <Link className="outline" href="/chat">
+            Open chat <ArrowRight size={15} />
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  const nextTarget = returnPath || `/packages?kind=${kind}&checkout=1`;
+
+  return (
+    <section className="care-card payment-checkout" aria-label="Express package checkout">
+      <div className="checkout-top-header">
+        <div>
+          <span className="eyebrow">EXPRESS CHECKOUT · {meta.label.toUpperCase()}</span>
+          <h2>One simple transfer.</h2>
+          <p>Pay the exact total below via Telebirr or CBE, then upload your receipt screenshot.</p>
+        </div>
+        <span className="checkout-credit-pill">
+          <Sparkles size={13} /> {meta.credits}
+        </span>
+      </div>
+
+      <dl className="payment-breakdown">
+        <div>
+          <dt>{meta.label}</dt>
+          <dd>{moneyCents(principal)}</dd>
+        </div>
+        <div>
+          <dt>Service fee · 5%</dt>
+          <dd>{moneyCents(fee)}</dd>
+        </div>
+        <div className="payment-total">
+          <dt>Total to pay</dt>
+          <dd className="payment-total-value">
+            <span>{totalFormatted}</span>
+            <button
+              type="button"
+              className="checkout-mini-copy"
+              onClick={() => void copyText(plainAmount, 'amount')}
+              aria-label="Copy total amount"
+            >
+              {copiedAmount ? <Check size={13} /> : <Copy size={13} />}
+              {copiedAmount ? 'Copied' : 'Copy'}
+            </button>
+          </dd>
+        </div>
+      </dl>
+
+      {!userId ? (
+        <div className="checkout-signin-box">
+          <p>Sign in or create a free private account to keep your credits safely linked to your profile.</p>
+          <Link className="solid" href={`/account?next=${encodeURIComponent(nextTarget)}`}>
+            Sign in to complete purchase <ArrowRight size={16} />
+          </Link>
+        </div>
+      ) : (
+        <form
+          onSubmit={async e => {
+            e.preventDefault();
+            if (busy) return;
+            setNotice('');
+            if (!screenshot) {
+              setNotice('Please attach a screenshot of your Telebirr or CBE transfer receipt.');
+              return;
+            }
+            if (screenshot.file.size > MAX_BYTES) {
+              setNotice('Choose a payment screenshot under 3 MB.');
+              return;
+            }
+            setBusy(true);
+            try {
+              const form = new FormData();
+              form.set('action', 'payment');
+              form.set('kind', kind);
+              form.set('method', method);
+              form.set('screenshot', screenshot.file);
+              await authenticatedFetch('/api/wallet', { method: 'POST', body: form });
+              setSubmittedKind(kind);
+              await refreshWallet();
+              onSuccess?.();
+            } catch (error) {
+              setNotice(error instanceof Error ? error.message : 'Please try again.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <span className="checkout-step">01 / CHOOSE PAYMENT METHOD</span>
+          <div className="checkout-method-grid" role="group" aria-label="Payment method">
+            <button
+              type="button"
+              className="checkout-method-card"
+              aria-pressed={method === 'telebirr'}
+              onClick={() => {
+                setMethod('telebirr');
+                setCopiedAccount(false);
+              }}
+            >
+              <span className="checkout-method-icon">
+                <Smartphone size={18} />
+              </span>
+              <span>
+                <strong>Telebirr</strong>
+                <small>Instant mobile transfer</small>
+              </span>
+              <span className="checkout-method-check" aria-hidden="true">
+                {method === 'telebirr' && <Check size={13} />}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="checkout-method-card"
+              aria-pressed={method === 'cbe'}
+              onClick={() => {
+                setMethod('cbe');
+                setCopiedAccount(false);
+              }}
+            >
+              <span className="checkout-method-icon">
+                <Landmark size={18} />
+              </span>
+              <span>
+                <strong>CBE</strong>
+                <small>Commercial Bank</small>
+              </span>
+              <span className="checkout-method-check" aria-hidden="true">
+                {method === 'cbe' && <Check size={13} />}
+              </span>
+            </button>
+          </div>
+
+          <div className="bank-detail">
+            <div className="bank-detail-top">
+              <span>{method === 'telebirr' ? 'TELEBIRR RECIPIENT' : 'CBE ACCOUNT RECIPIENT'}</span>
+              <strong>{PAYEE}</strong>
+            </div>
+            <div className="bank-copy">
+              <code>{PAYMENT_DESTINATIONS[method]}</code>
+              <button
+                type="button"
+                aria-label="Copy payment account number"
+                onClick={() => void copyText(PAYMENT_DESTINATIONS[method], 'account')}
+              >
+                {copiedAccount ? <Check size={15} /> : <Copy size={15} />}
+                {copiedAccount ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+            <div className="checkout-steps-guide">
+              <span>1. Open {method === 'telebirr' ? 'Telebirr' : 'CBE'}</span>
+              <span>2. Send {totalFormatted}</span>
+              <span>3. Screenshot receipt</span>
+            </div>
+          </div>
+
+          <div className="checkout-upload-block">
+            <span className="checkout-step">02 / UPLOAD PAYMENT SCREENSHOT</span>
+            <label
+              className={`checkout-dropzone ${dragActive ? 'dragging' : ''} ${screenshot ? 'has-file' : ''}`}
+              onDragOver={e => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={e => {
+                e.preventDefault();
+                setDragActive(false);
+                chooseFile(e.dataTransfer.files?.[0]);
+              }}
+            >
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Upload payment screenshot"
+                onChange={e => {
+                  chooseFile(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              {screenshot ? (
+                <div className="checkout-preview">
+                  <img src={screenshot.url} alt="Uploaded payment receipt preview" />
+                  <div className="checkout-preview-meta">
+                    <strong>{screenshot.file.name}</strong>
+                    <small>{Math.max(1, Math.round(screenshot.file.size / 1024))} KB · Ready to submit</small>
+                    <span className="checkout-replace-hint">Tap anywhere here to choose a different photo</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="checkout-drop-prompt">
+                  <span className="checkout-drop-icon">
+                    <ImagePlus size={22} />
+                  </span>
+                  <strong>Tap or drop your receipt screenshot</strong>
+                  <small>PNG, JPEG or WebP · Max 3 MB · Show recipient, amount & date</small>
+                </div>
+              )}
+            </label>
+
+            {screenshot && (
+              <button
+                type="button"
+                className="checkout-clear-file"
+                onClick={() => setScreenshot(null)}
+              >
+                <Trash2 size={14} /> Remove screenshot
+              </button>
+            )}
+          </div>
+
+          <label className="terms-consent">
+            <input type="checkbox" required />
+            <span>
+              I sent <strong>{totalFormatted}</strong> to {PAYEE}. Credits are added after verification; the 5% service
+              fee is non-refundable.
+            </span>
+          </label>
+
+          <button className="solid" disabled={busy}>
+            {busy ? 'Submitting receipt…' : `Submit receipt · ${totalFormatted}`} <ArrowRight size={16} />
+          </button>
+
+          <p className="care-caption checkout-security-note">
+            <ShieldCheck size={14} />
+            <span>
+              No money is withdrawn automatically. Never share your PIN.{' '}
+              <Link href="/terms#payments">Payment terms</Link>
+            </span>
+          </p>
+        </form>
+      )}
+      {notice && (
+        <p className="account-notice" role="alert">
+          {notice}
+        </p>
+      )}
+    </section>
+  );
 }

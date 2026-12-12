@@ -5,12 +5,24 @@ import { createHmac } from 'node:crypto';
 // Import the pure TypeScript domain functions using Node's built-in type stripping.
 const commerceSource = readFileSync(new URL('../lib/commerce.ts', import.meta.url), 'utf8');
 const { stripTypeScriptTypes } = await import('node:module');
+const {chatClock,messageClock,nextChatDay}=await import('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/chat-time.ts',import.meta.url),'utf8'))));
+test('chat clocks distinguish Ethiopian daytime and night and use Addis time across midnight',()=>{
+ assert.deepEqual(chatClock('06:00'),{western:'6:00 AM',ethiopian:'12:00 daytime'});
+ assert.deepEqual(chatClock('18:00'),{western:'6:00 PM',ethiopian:'12:00 night'});
+ assert.deepEqual(chatClock('00:15'),{western:'12:15 AM',ethiopian:'6:15 night'});
+ assert.deepEqual(chatClock('09:00'),{western:'9:00 AM',ethiopian:'3:00 daytime'});
+ assert.deepEqual(messageClock('2026-12-12T21:15:00Z'),{western:'12:15 AM',ethiopian:'6:15 night'});
+ assert.equal(nextChatDay([1,2,3,4,5],'09:00','17:00',Date.parse('2026-12-11T15:00:00Z')),'Next scheduled · Monday');
+ assert.equal(nextChatDay([1,2,3,4,5],'09:00','17:00',Date.parse('2026-12-11T07:00:00Z')),'Scheduled today');
+ assert.equal(nextChatDay([5],'21:00','02:00',Date.parse('2026-12-11T22:00:00Z')),'Scheduled today');
+ assert.equal(nextChatDay([],'09:00','17:00',Date.now()),'Schedule not published');
+});
 const { addBundle, spendCredit, bundles, discountedPrice, migrateBalance, formatVoiceTime } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(commerceSource)));
 const calendarSource = readFileSync(new URL('../lib/calendar.ts', import.meta.url), 'utf8');
 const { dateKey, shiftDate, slots, isFutureSlot } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(calendarSource)));
 const { verifyMiniApp, equalSecret } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/telegram-validation.ts', import.meta.url), 'utf8'))));
 const { normalizePhone, validateBooking } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/booking-validation.ts', import.meta.url), 'utf8'))));
-const { refundableCents } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/payment-policy.ts', import.meta.url), 'utf8'))));
+const { refundableCents, PACKAGE_PRINCIPAL, serviceFee } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/payment-policy.ts', import.meta.url), 'utf8').replace("'./commerce'", JSON.stringify('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes(commerceSource)))))));
 const { proofType } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/payment-proof.ts', import.meta.url), 'utf8'))));
 const {postText,postActions}=await import('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'))));
 const {postCaptionLength}=await import('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'))));
@@ -59,6 +71,10 @@ test('refund estimate preserves principal, prorates mixed credits and excludes s
  assert.equal(refundableCents({...lot,texts:0,voice_seconds:0}),0);
  assert.equal(refundableCents({...lot,texts:249}),47850);
  assert.equal(refundableCents({...lot,initial_texts:0,initial_voice_seconds:0}),0);
+ const current={...lot,principal_cents:93000};
+ assert.equal(refundableCents(current),93000);
+ assert.equal(refundableCents({...current,texts:249}),92700);
+ assert.equal(refundableCents({...current,texts:0,voice_seconds:900}),18000);
 });
 test('payment proofs accept raster signatures and reject HTML, SVG and empty files', () => {
  assert.equal(proofType(new Uint8Array([137,80,78,71,13,10,26,10])), 'image/png');
@@ -98,7 +114,9 @@ test('booking contact validation enforces consent, Addis time, valid dates, and 
  for (const patch of [{consent:false},{phone:'123'},{name:'X'},{date:'2026-02-30'},{time:'25:00'},{time:'09:30'},{date:'2027-10-04'},{therapist:0},{medium:'unsupported'}]) assert.throws(() => validateBooking({...input,...patch}, now));
 });
 test('packages use the requested text and per-minute voice rates', () => {
- assert.deepEqual(bundles.map(b => b.price), [150, 420, 480, 570]);
+ assert.deepEqual(bundles.map(b => b.price), [300, 720, 930, 1020]);
+ for(const bundle of bundles)assert.equal(PACKAGE_PRINCIPAL[bundle.id],Math.round(bundle.price*100));
+ assert.deepEqual(bundles.map(bundle=>(PACKAGE_PRINCIPAL[bundle.id]+serviceFee(PACKAGE_PRINCIPAL[bundle.id]))/100),[315,756,976.5,1071]);
  assert.equal(bundles[1].voiceSeconds, 3600);
  const original = { texts: 4, voiceSeconds: 60 };
  assert.deepEqual(addBundle(original, bundles[3]), { texts: 104, voiceSeconds: 3660 });

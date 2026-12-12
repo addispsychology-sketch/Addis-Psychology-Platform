@@ -1,0 +1,407 @@
+[
+  {
+    "id": "a5500000-0000-4000-8000-000000000002",
+    "slug": "phq-2",
+    "version": 1,
+    "status": "draft",
+    "public_enabled": false,
+    "assigned_enabled": false,
+    "metadata": {
+      "developer": "Robert L. Spitzer, Janet B.W. Williams, Kurt Kroenke and colleagues; educational grant from Pfizer Inc.",
+      "population": "Adults aged 18 years and older in this platform.",
+      "minimumAge": 18,
+      "language": "English",
+      "license": "Public domain. No permission is required to reproduce, translate, display, or distribute (developer instruction manual, page 8).",
+      "licenseUrl": "https://manual.jointcommission.org/pub/BHCInstruments/RomInstr00054/instructions_PHQ.pdf",
+      "languageLimitation": "This release supplies the original English questionnaire only. The Amharic interface is not an Amharic instrument validation. No local translation is supplied without verification of its wording and evidence.",
+      "name": "PHQ-2",
+      "category": "Mood & depression",
+      "description": "A brief check-in about interest and mood during the last two weeks.",
+      "minutes": 1,
+      "sourceUrl": "https://www.nih.gov/node/19936",
+      "ethiopianEvidence": "Hanlon et al. (2015) culturally evaluated PHQ-2 with 306 adult primary-care attendees in Ethiopia. PHQ-2 AUC was 0.78; no threshold combined acceptable sensitivity with adequate positive predictive value. This does not establish accuracy for every Ethiopian population or this English digital format.",
+      "scoringNote": "Sum two responses (0–3), total 0–6. At 3 or above, the developer manual recommends further assessment and a clinical interview. PHQ-2 has no established mild/moderate/severe bands.",
+      "references": [
+        {
+          "title": "Developer instruction manual: scoring and public-domain notice",
+          "url": "https://manual.jointcommission.org/pub/BHCInstruments/RomInstr00054/instructions_PHQ.pdf",
+          "note": "Pages 2 and 8 describe thresholds and permission-free use. Published screening thresholds are not diagnoses."
+        },
+        {
+          "title": "Original PHQ-2 validation, Kroenke et al. (2003)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/14583691/",
+          "note": "Validated against structured interviews in primary-care and obstetrics/gynecology samples; performance depends on setting."
+        },
+        {
+          "title": "Ethiopian primary-care criterion validation, Hanlon et al. (2015)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/26226431/",
+          "note": "Cultural and criterion validity evaluated; important limitations in threshold performance. Translation or use alone is not proof of validation."
+        }
+      ]
+    },
+    "definition": {
+      "instructions": "Over the last 2 weeks, how often have you been bothered by the following problems?",
+      "layout": "grouped",
+      "requiresSafetyProtocol": false,
+      "maxScore": 6,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "Little interest or pleasure in doing things",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "cards"
+        },
+        {
+          "id": "q2",
+          "text": "Feeling down, depressed, or hopeless",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "cards"
+        }
+      ],
+      "bands": [
+        {
+          "min": 0,
+          "max": 2,
+          "label": "Below the follow-up threshold",
+          "summary": "You reported fewer mood-related symptoms on this brief screen. A low score does not rule out difficulties or a mental health condition.",
+          "next": "You can seek support at any score, especially if your experiences affect daily life."
+        },
+        {
+          "min": 3,
+          "max": 6,
+          "label": "Further assessment recommended",
+          "summary": "Your responses reach the published threshold for a fuller discussion of mood-related symptoms. This is a screening indicator, not a diagnosis.",
+          "next": "Consider discussing these experiences with a qualified mental health professional. A clinical interview and appropriate further assessment can help."
+        }
+      ]
+    }
+  },
+  {
+    "id": "a5500000-0000-4000-8000-000000000007",
+    "slug": "gad-7",
+    "version": 1,
+    "status": "draft",
+    "public_enabled": false,
+    "assigned_enabled": false,
+    "metadata": {
+      "developer": "Robert L. Spitzer, Janet B.W. Williams, Kurt Kroenke and colleagues; educational grant from Pfizer Inc.",
+      "population": "Adults aged 18 years and older in this platform.",
+      "minimumAge": 18,
+      "language": "English",
+      "license": "Public domain. No permission is required to reproduce, translate, display, or distribute (developer instruction manual, page 8).",
+      "licenseUrl": "https://manual.jointcommission.org/pub/BHCInstruments/RomInstr00054/instructions_PHQ.pdf",
+      "languageLimitation": "This release supplies the original English questionnaire only. The Amharic interface is not an Amharic instrument validation. No local translation is supplied without verification of its wording and evidence.",
+      "name": "GAD-7",
+      "category": "Anxiety",
+      "description": "Seven questions about anxiety-related experiences over the last two weeks.",
+      "minutes": 3,
+      "sourceUrl": "https://cdn.bad.org.uk/uploads/2023/10/19174000/GAD-7_English.pdf",
+      "ethiopianEvidence": "Manzar et al. (2021) studied 354 Mizan-Tepi University students (mean age 21.79). Internal consistency was 0.77 with supporting factorial and convergent evidence. These student findings do not establish diagnostic accuracy across Ethiopia or validate every language or digital delivery format.",
+      "scoringNote": "Sum all seven responses (0–3), total 0–21. Published ranges: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–21 severe reported anxiety symptoms. These ranges do not diagnose generalized anxiety disorder.",
+      "references": [
+        {
+          "title": "Developer instruction manual: scoring and public-domain notice",
+          "url": "https://manual.jointcommission.org/pub/BHCInstruments/RomInstr00054/instructions_PHQ.pdf",
+          "note": "Pages 2 and 8 describe thresholds and permission-free use. Published screening thresholds are not diagnoses."
+        },
+        {
+          "title": "Original GAD-7 validation, Spitzer et al. (2006)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/16717171/",
+          "note": "Original development and criterion validation in primary care."
+        },
+        {
+          "title": "Ethiopian university-student psychometrics, Manzar et al. (2021)",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/34851681/",
+          "note": "354 students; alpha 0.77; evidence for internal structure and convergent validity, not national diagnostic cut-offs."
+        }
+      ]
+    },
+    "definition": {
+      "instructions": "Over the last 2 weeks, how often have you been bothered by the following problems?",
+      "layout": "step",
+      "requiresSafetyProtocol": false,
+      "maxScore": 21,
+      "questions": [
+        {
+          "id": "q1",
+          "text": "Feeling nervous, anxious or on edge",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q2",
+          "text": "Not being able to stop or control worrying",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q3",
+          "text": "Worrying too much about different things",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q4",
+          "text": "Trouble relaxing",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q5",
+          "text": "Being so restless that it is hard to sit still",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q6",
+          "text": "Becoming easily annoyed or irritable",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        },
+        {
+          "id": "q7",
+          "text": "Feeling afraid as if something awful might happen",
+          "choices": [
+            {
+              "label": "Not at all",
+              "value": 0,
+              "score": 0
+            },
+            {
+              "label": "Several days",
+              "value": 1,
+              "score": 1
+            },
+            {
+              "label": "More than half the days",
+              "value": 2,
+              "score": 2
+            },
+            {
+              "label": "Nearly every day",
+              "value": 3,
+              "score": 3
+            }
+          ],
+          "required": true,
+          "scored": true,
+          "format": "frequency"
+        }
+      ],
+      "bands": [
+        {
+          "min": 0,
+          "max": 4,
+          "label": "Minimal reported anxiety symptoms",
+          "summary": "Your score falls in the published minimal range. This does not rule out anxiety or other difficulties.",
+          "next": "Seek support if your experiences concern you or affect daily life, regardless of this score."
+        },
+        {
+          "min": 5,
+          "max": 9,
+          "label": "Mild reported anxiety symptoms",
+          "summary": "Your responses fall in the published mild range. They describe experiences you reported, not a diagnosis.",
+          "next": "Consider discussing symptoms that persist, increase, or interfere with daily life with a professional."
+        },
+        {
+          "min": 10,
+          "max": 14,
+          "label": "Moderate reported anxiety symptoms",
+          "summary": "Your responses fall in the published moderate range. A professional assessment can explore their context and impact.",
+          "next": "Consider arranging a conversation with a qualified mental health professional."
+        },
+        {
+          "min": 15,
+          "max": 21,
+          "label": "Severe reported anxiety symptoms",
+          "summary": "Your responses fall in the published severe symptom range. You deserve support; this questionnaire cannot determine a diagnosis or your immediate safety.",
+          "next": "Arrange professional support. If you feel unsafe or in immediate danger, seek in-person emergency help now rather than waiting for a platform reply."
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,42 @@
+/* The stage is transparent. Only the spoken-text bubble has a surface. */
+body.reference-platform .tour-scene { position:fixed; z-index:15000; min-height:220px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; backdrop-filter:none; pointer-events:none; transition:top .38s ease,left .38s ease; }
+body.reference-platform .tour-actor { position:absolute; left:0; bottom:0; width:120px; height:160px; pointer-events:none; animation:tour-person-arrive .65s cubic-bezier(.18,.8,.24,1) both; }
+body.reference-platform .tour-human { display:block; width:120px; height:160px; overflow:visible; filter:drop-shadow(0 9px 8px #041c2420); }
+body.reference-platform .tour-speech { position:relative; margin-left:102px; width:calc(100% - 102px); padding:17px 16px 12px; background:#2b454df5; color:#e7f3df; border:1px solid #94bb8480; border-radius:23px 23px 23px 6px; box-shadow:0 9px 30px #0002; pointer-events:auto; animation:tour-bubble-enter .3s ease-out both; }
+body.reference-platform .tour-speech::before { content:''; position:absolute; left:-8px; top:79px; width:13px; height:13px; background:#2b454d; border-left:1px solid #94bb8480; border-bottom:1px solid #94bb8480; transform:rotate(45deg); }
+body.reference-platform .tour-step-count { display:block; font:600 7px/1.5 'Montserrat',sans-serif; letter-spacing:1px; color:#badc9f; padding-right:14px; }
+body.reference-platform .tour-speech h3 { font:700 14px/1.35 'Montserrat','Noto Sans Ethiopic',sans-serif; color:#edf7e7; letter-spacing:-.35px; margin:8px 0; text-shadow:none; }
+body.reference-platform .tour-speech p { font:400 11px/1.7 'Montserrat','Noto Sans Ethiopic',sans-serif; color:#d2e5cc; margin:0 0 12px; }
+body.reference-platform .tour-speech .tour-dismiss { position:absolute; right:8px; top:8px; display:grid; place-items:center; padding:3px; border:0; background:transparent; color:#bfd7b7; min-height:24px; min-width:24px; border-radius:50%; }
+body.reference-platform .tour-controls { display:flex; justify-content:space-between; align-items:center; gap:7px; }
+body.reference-platform .tour-controls button { display:flex; align-items:center; gap:5px; border:0; padding:7px 9px; color:#cbe0bf; background:transparent; font:600 10px/1.5 'Montserrat',sans-serif; border-radius:13px; }
+body.reference-platform .tour-controls .tour-next { background:#b6ed8b; color:#2c4536; padding:7px 11px; }
+body.reference-platform .tour-target-ring { position:fixed; z-index:14000; pointer-events:none; border:2px solid #a5e980; border-radius:15px; outline:5px solid #a9fb6015; box-shadow:0 0 24px #00dcb51b; transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease; }
+body.reference-platform .tour-direction-layer { position:fixed; inset:0; width:100%; height:100%; z-index:14001; pointer-events:none; color:#b2e68f; overflow:visible; }
+body.reference-platform .tour-direction-layer>path { fill:none; stroke:currentColor; stroke-width:1.7; stroke-dasharray:4 6; opacity:.8; }
+body.reference-platform .tour-direction-layer>circle { fill:#b8ed92; stroke:#315943; stroke-width:2; }
+body.reference-platform .tour-check-stroke { stroke-dasharray:35; animation:tour-draw-check 3s ease-in-out infinite; }
+body.reference-platform .tour-dot { animation:tour-message-dots 1.5s ease-in-out infinite; }
+body.reference-platform .tour-dot.dot-two { animation-delay:.2s; }
+body.reference-platform .tour-dot.dot-three { animation-delay:.4s; }
+body.reference-platform .tour-writing-pen { transform-origin:25px 20px; animation:tour-write 1.5s ease-in-out infinite; }
+body.reference-platform .tour-coin { animation:tour-pay-coin 2.7s ease-in-out infinite; }
+body.reference-platform.theme-white .tour-speech { background:#f9fcf2fa; color:#2c5237; border-color:#96b887; box-shadow:0 9px 30px #3d64351c; }
+body.reference-platform.theme-white .tour-speech::before { background:#f9fcf2; border-color:#96b887; }
+body.reference-platform.theme-white .tour-speech :is(h3,p,.tour-step-count,.tour-dismiss),body.reference-platform.theme-white .tour-controls button { color:#345a3e; }
+body.reference-platform.theme-white .tour-direction-layer { color:#56854a; }
+body.reference-platform.theme-white .tour-target-ring { border-color:#6e9f55; }
+@keyframes tour-person-arrive { from {transform:translateY(var(--tour-rise,100dvh));opacity:0;} to {transform:translateY(0);opacity:1;} }
+@keyframes tour-bubble-enter { from {opacity:0;transform:translateY(6px) scale(.96);} to {opacity:1;transform:translateY(0) scale(1);} }
+@keyframes tour-draw-check { 0%,20% {stroke-dashoffset:35;} 55%,100% {stroke-dashoffset:0;} }
+@keyframes tour-message-dots { 0%,70%,100% {opacity:.4;transform:translateY(0);} 35% {opacity:1;transform:translateY(-2px);} }
+@keyframes tour-write { 0%,100% {transform:translate(0,0) rotate(0);} 50% {transform:translate(-5px,2px) rotate(-9deg);} }
+@keyframes tour-pay-coin { 0%,15% {transform:translateY(-8px);opacity:0;} 40%,70% {transform:translateY(4px);opacity:1;} 90%,100% {transform:translateY(8px);opacity:0;} }
+@media(max-width:380px) { body.reference-platform .tour-speech { margin-left:90px; width:calc(100% - 90px); padding:16px 13px 11px; } body.reference-platform .tour-speech h3 { font-size:13px; } body.reference-platform .tour-speech p { font-size:10px; } }
+@media(prefers-reduced-motion:reduce) { body.reference-platform :is(.tour-scene,.tour-target-ring) { transition:none; } body.reference-platform :is(.tour-actor,.tour-speech,.tour-check-stroke,.tour-dot,.tour-writing-pen,.tour-coin) { animation:none!important; } }
+body.reference-platform .tour-scene { min-height:220px; }
+body.reference-platform .tour-speech { margin-bottom:75px; }
+body.reference-platform .tour-scene.actor-right .tour-actor { left:auto; right:0; }
+body.reference-platform .tour-scene.actor-right .tour-speech { margin-left:0; margin-right:102px; }
+body.reference-platform .tour-scene.actor-right .tour-speech::before { left:auto; right:-8px; transform:rotate(225deg); }
+@media(max-width:380px) { body.reference-platform .tour-scene.actor-right .tour-speech { margin-left:0; margin-right:90px; } }

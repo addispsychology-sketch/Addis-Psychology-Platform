@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDocumentScrollLock } from '@/lib/useDocumentScrollLock';
@@ -103,19 +104,7 @@ export default function LoadingScreen() {
 
           {/* Central Hero Quote Experience */}
           <main className="fullscreen-loading-center">
-            {/* Animated Rotating Geometric Emblem */}
-            <div className="fullscreen-loading-icon-wrap">
-              <motion.div
-                className="loading-aperture-large"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 16, repeat: Infinity, ease: 'linear' }}
-              >
-                <div className="aperture-inner-ring" />
-                <div className="aperture-crosshair vertical" />
-                <div className="aperture-crosshair horizontal" />
-                <div className="aperture-center-core" />
-              </motion.div>
-            </div>
+            <motion.div className="loading-brand-mark" animate={{scale:[1,1.06,1],y:[0,-5,0]}} transition={{duration:3,repeat:Infinity,ease:'easeInOut'}}><Image src="/addis-mark.png" alt="Addis Psychology" width={116} height={116} priority unoptimized/></motion.div>
 
             {/* Inspiring Psychological Quote */}
             <motion.div

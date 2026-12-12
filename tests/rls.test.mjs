@@ -194,6 +194,13 @@ test('migration enforces participant access, sender identity, and approval privi
       end $$;
       rollback;
     `));
+    await db.exec(`begin;
+      insert into auth.users(id) values('00000000-0000-4000-8000-000000000091');
+      insert into public.payment_requests(user_id,kind,principal_cents,fee_cents,method,reference) values('00000000-0000-4000-8000-000000000091','text',30000,1500,'telebirr','qa-admin-delivery');
+      do $test$ begin if (select count(*) from public.notification_jobs where admin_email='dawitaynalem92@gmail.com' and kind='admin_payment')<>1 then raise exception 'Missing queued admin email';end if;end $test$;
+      update public.payment_requests set status='approved' where reference='qa-admin-delivery';
+      do $test$ begin if (select count(*) from public.notification_jobs where admin_email='dawitaynalem92@gmail.com' and kind='admin_payment')<>2 then raise exception 'Missing approved-purchase email';end if;end $test$;
+      rollback;`);
     const result = await db.query('select count(*)::int as count from public.messages');
     assert.equal(result.rows[0].count, 0, 'test fixtures must roll back');
   } finally { await db.close(); }
