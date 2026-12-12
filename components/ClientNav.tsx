@@ -28,7 +28,7 @@ export default function ClientNav() {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 300000);
     return () => { alive = false; clearInterval(timer); window.removeEventListener('messages-read',refresh); };
   }, [userId, ownTherapistId, path, messageRevision, visible]);
-  if (ownTherapistId || path.startsWith('/admin') || path.startsWith('/portal') || path==='/chat') return null;
+  if (ownTherapistId || path.startsWith('/admin') || path.startsWith('/portal')) return null;
   const items = [
     { href: '/therapists', label: t('Discover', 'ዋና'), icon: 'discover' as const },
     { href: '/packages', label: t('Packages', 'ጥቅሎች'), icon: 'packages' as const },

@@ -1,29 +1,33 @@
 'use client';
 
 import Link from 'next/link';
+import {chatClock} from '@/lib/chat-time';
+import {dateKey} from '@/lib/calendar';
 import { useState } from 'react';
 import { usePlatform, statusLabel } from '@/components/Platform';
 import { Page, DemoNote, Modal, Photo } from '@/components/Shell';
 
 export default function Appointments() {
   const { t, state, people, date, money, updateAppointment } = usePlatform();
+  const [filter,setFilter]=useState<'upcoming'|'past'|'all'>('upcoming');
   const [cancel, setCancel] = useState<string | null>(null);
 
   const sortedAppointments = state.appointments
-    .slice()
+    .filter(a=>filter==='all'||(filter==='upcoming'?a.date>=dateKey()&&a.status!=='cancelled'&&a.status!=='completed':a.date<dateKey()||a.status==='cancelled'||a.status==='completed'))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 
   return (
-    <Page>
+    <Page><div className="bookings-overview">
       <DemoNote />
       <span className="eyebrow">{t('YOUR CARE, IN ONE PLACE', 'እንክብካቤዎ በአንድ ቦታ')}</span>
       <h1>{t('My bookings.', 'ቀጠሮዎቼ።')}</h1><p className="lede">Request a time. Addis Psychology confirms it. Pay your therapist directly using the details you agree with them.</p>
 
+      <div className="bookings-filters" role="group" aria-label="Appointment filters">{(['upcoming','past','all'] as const).map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f==='upcoming'?'Upcoming':f==='past'?'Past & cancelled':'All appointments'}</button>)}<Link href="/therapists">Book a session ↗</Link></div>
       {!sortedAppointments.length ? (
         <div className="empty-state">
           <p>
             {t(
-              'No appointments yet. Find a therapist and choose a time that works for you.',
+              'No appointments in this view. Choose another filter or find a therapist to book your next session.',
               'እስካሁን ቀጠሮ የለም። ባለሙያ ፈልገው የሚመችዎትን ሰዓት ይምረጡ።'
             )}
           </p>
@@ -54,7 +58,7 @@ export default function Appointments() {
 
                     <h3>{therapist?.name || t('Professional', 'ባለሙያ')}</h3>
                     <p className="booking-schedule-time">
-                      📅 <strong>{date(`${a.date}T12:00`)}</strong> · ⏰ <strong>{a.time}</strong> (UTC+3)
+                      📅 <strong>{date(`${a.date}T12:00`)}</strong> · ⏰ <strong>{chatClock(a.time).western}</strong> (Addis Ababa)<small className="booking-ethiopian-time">{chatClock(a.time).ethiopian} · Ethiopian clock</small>
                     </p>
                     <p className="booking-client-name">
                       👤 {t('Client', 'ደንበኛ')}: <span>{a.client}</span>
@@ -111,6 +115,6 @@ export default function Appointments() {
           </div>
         </Modal>
       )}
-    </Page>
+    </div></Page>
   );
 }

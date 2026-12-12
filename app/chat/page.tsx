@@ -44,6 +44,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useConversationActivity } from '@/lib/useConversationActivity';
 import ConversationActivity from '@/components/ConversationActivity';
 import EditableMessage from '@/components/EditableMessage';
+import {MessageFormatToolbar} from '@/components/MessageFormatting';
 import ChatAvailability from '@/components/ChatAvailability';
 import {AssessmentConversation} from '@/components/AssessmentManagement';
 import {AssessmentChatDemo} from '@/components/AssessmentPreview';
@@ -121,6 +122,7 @@ function TrueFullscreenChat() {
   const [guestDemo,setGuestDemo]=useState(false);
   const [bioId, setBioId] = useState<number | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [showFormatting,setShowFormatting]=useState(false);
   const activity = useConversationActivity(selectedConversationId, userId, isHoldingVoice);
   const isTherapistTyping = activity.remote !== 'idle';
   const [sending, setSending] = useState(false);
@@ -501,7 +503,7 @@ function TrueFullscreenChat() {
   }
 
   return (
-    <div className="pure-fullscreen-chat chat-modern" data-chat-theme={theme}>
+    <div className={"pure-fullscreen-chat chat-modern"+(!showMobileList?" is-conversation-open":" is-therapist-list")} data-chat-theme={theme}>
       <nav className="chat-rail" aria-label={t('Chat navigation', 'የውይይት ማውጫ')}>
         <Link href="/" className="chat-brand" title="Addis Psychology">
           <Image src="/addis-mark.png" alt="Addis Psychology home" width={38} height={38} unoptimized/>
@@ -966,7 +968,9 @@ function TrueFullscreenChat() {
               </div>
             )}
 
+            {userId&&showFormatting&&!isHoldingVoice&&<MessageFormatToolbar input={composerRef} value={inputText} onChange={setInputText}/>}
             {userId ? (<div className={'native-input-bar'+(isHoldingVoice?' is-recording':'')}>
+              {!isHoldingVoice&&<button type="button" className="message-format-toggle" aria-label="Format message" aria-expanded={showFormatting} onClick={()=>setShowFormatting(v=>!v)}>Aa</button>}
               {isHoldingVoice ? (
               <div className={`native-voice-recording-strip ${isSlidToCancel ? 'canceling' : ''}`}>
                 <div className="recording-wave-indicator">
