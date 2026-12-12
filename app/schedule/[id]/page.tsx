@@ -12,7 +12,7 @@ import BookingDetails from '@/components/BookingDetails';
 function ScheduleInner() {
   const params = useParams();
   const searchParams = useSearchParams();
-  const liveCall=searchParams.get('session')==='live_call';
+  const liveCall=false;
   const isQuick = searchParams.get('quick') === '1';
   const id = Number(params.id);
   const { t, people, settings, state, date, money } = usePlatform();

@@ -155,7 +155,7 @@ function PackagesInner() {
               <ArrowDown size={18} />
             </button>
 
-            <article className="live-consultation-package"><span className="eyebrow">LIVE / TOGETHER IN THE MOMENT</span><h2>A voice on the other end.</h2><p>A scheduled 30-minute audio consultation. 30 ETB per minute · 900 ETB per session. Separate from recorded voice notes.</p><p>No online payment at booking. Arrange payment directly with your therapist after confirmation.</p><Link className="solid" href="/therapists?session=live_call">Choose a therapist <ArrowRight size={16}/></Link></article><div className="packages-trust-row">
+            <div className="packages-trust-row">
               <span><ShieldCheck size={15} /> Credits never expire</span>
               <span><Sparkles size={15} /> Replies don’t use your credits</span>
             </div>

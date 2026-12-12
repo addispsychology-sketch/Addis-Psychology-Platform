@@ -1,7 +1,7 @@
 'use client';
 import { useState, Suspense } from 'react';
 import Link from 'next/link';
-import {useSearchParams} from 'next/navigation';
+
 import { usePlatform } from '@/components/Platform';
 import { Page, DemoNote, Flower, Photo, Presence, Modal } from '@/components/Shell';
 import BookingDetails from '@/components/BookingDetails';
@@ -62,8 +62,7 @@ function DirectoryInner() {
   const quickDays = quickPerson ? upcomingBookingDays(quickPerson.id, settings(quickPerson.id), state.appointments) : [];
   const quickSlots = quickPerson ? availableBookingSlots(quickPerson.id, qbDate, settings(quickPerson.id), state.appointments) : [];
 
-  const searchParams=useSearchParams();
-  const liveCall=searchParams.get('session')==='live_call';
+  const liveCall=false;
   // Prepare quick book dates & slots
   function openQuickBook(id: number) {
     const s = settings(id);

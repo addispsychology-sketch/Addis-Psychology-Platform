@@ -104,7 +104,7 @@ test('booking API saves contact details, rejects invalid requests and schedules 
   assert.equal(booking.validateBooking(booking.validateBooking(input)).consent,true);
   assert.equal((await POST(request())).status,201);assert.equal(saved.client_name,'QA Client');assert.equal(saved.phone,'+251911111111');assert.equal(saved.price,1200);
   await after[0]();assert.equal(notifications,1);
-  assert.equal((await POST(request({...input,sessionKind:'live_call'}))).status,201);assert.equal(saved.price,900);assert.equal(saved.duration_minutes,30);assert.equal(saved.session_kind,'live_call');
+  assert.equal((await POST(request({...input,sessionKind:'live_call'}))).status,400);
   assert.equal((await POST(request({...input,sessionKind:'live_call',medium:'inperson'}))).status,400);
-  conflict=true;assert.equal((await POST(request())).status,409);assert.equal(after.length,2);
+  conflict=true;assert.equal((await POST(request())).status,409);assert.equal(after.length,1);
 });

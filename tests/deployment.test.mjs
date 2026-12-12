@@ -59,11 +59,11 @@ test('missing connections and invalid origins stop before any remote operation',
   }
 });
 
-test('configuration is repeatable and preserves unrelated redirects, SMTP, password strength, and CORS', async () => {
+test('configuration is repeatable and preserves unrelated redirects, SMTP, the requested password policy, and CORS', async () => {
   const cloud = fakeCloud();
   await configureCloud(env, cloud.request);
   const state = cloud.state();
-  assert.equal(state.auth.password_min_length, 16);
+  assert.equal(state.auth.password_min_length, 6);assert.equal(state.auth.password_required_characters, '');
   assert.equal(state.auth.smtp_host, 'keep-existing-mail.example');
   assert.equal(state.auth.mailer_autoconfirm, false);
   assert.equal(state.auth.uri_allow_list, 'http://localhost:3000/account,https://app.example.com/account');

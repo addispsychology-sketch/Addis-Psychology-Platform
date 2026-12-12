@@ -227,8 +227,8 @@ export default function OnboardingFlow() {
                     autoComplete="new-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    placeholder={t('At least 12 characters', 'ቢያንስ 12 ቁምፊዎች')}
-                    minLength={12}
+                    placeholder={t('At least 6 characters', 'ቢያንስ 6 ቁምፊዎች')}
+                    minLength={6}
                     maxLength={128}
                   />
                 </label>

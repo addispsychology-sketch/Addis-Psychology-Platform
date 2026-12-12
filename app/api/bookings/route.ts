@@ -12,6 +12,7 @@ export async function POST(request: Request) {
     const { user } = await authorize(request);
     await requireTerms(user.id);
     const input = validateBooking(await request.json());
+    if(input.sessionKind==='live_call')throw new Error('Live audio consultations are currently unavailable.');
     const db = serviceDb();
     const { data: p, error } = await db.from('practitioners').select('id,user_id,approved,settings,profile').eq('id', input.therapist).single();
     if (error || !p?.approved || p.user_id === user.id) throw new Error('Please select an approved therapist.');

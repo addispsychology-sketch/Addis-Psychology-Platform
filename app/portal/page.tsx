@@ -7,7 +7,7 @@ import { usePlatform, statusLabel } from '@/components/Platform';
 import { Header, Footer, DemoNote, Photo, Modal } from '@/components/Shell';
 import PrivateAudio from '@/components/PrivateAudio';
 import { createVoiceRecorder } from '@/lib/voice';
-import { requestCall } from '@/components/AudioCalls';
+
 import PortalCalendar from '@/components/PortalCalendar';
 import PortalSettings from '@/components/PortalSettings';
 import { dateKey } from '@/lib/calendar';
@@ -509,7 +509,6 @@ function TherapistPortalInner() {
                 <h2>{person.name}</h2>
               </div>
               <div className="therapist-desk-actions">
-                <button disabled={!activeConversation} onClick={() => requestCall(activeConversation)}>📞 Audio call</button>
                 <button className="chat-info-toggle" aria-expanded={showChatInfo} onClick={() => setShowChatInfo(v => !v)}>{t('Client & tools', 'ደንበኛ እና መሳሪያዎች')}</button>
                 <NextLink href={`/chat?therapist=${id}`} className="solid compact client-preview-link" style={{ textDecoration: 'none' }}>
                   👀 {t('Preview Client View', 'የደንበኛውን ገጽ እይ')} ↗

@@ -9,7 +9,7 @@ import { useMessaging, type Conversation } from '@/lib/useMessaging';
 import {useWallet,type WalletData} from '@/lib/useWallet';
 import ClientNav from './ClientNav';
 import TermsGate from './TermsGate';
-import AudioCalls from './AudioCalls';
+
 import { useAppointments } from '@/lib/useAppointments';
 
 export type Appointment = {
@@ -313,7 +313,7 @@ export function Platform({ children }: { children: ReactNode }) {
           {cloud.cloudError || bookings.error || finances.error || error}
         </div>
       )}
-      <AudioCalls userId={cloud.userId} conversations={cloud.conversations} />
+
       {children}
       <ClientNav />
       <TermsGate />

@@ -39,7 +39,7 @@ export async function configureCloud(env, request = fetch) {
   redirects.add(`${config.APP_URL}/account`);
   const desiredAuth = {
     uri_allow_list: [...redirects].join(','),
-    mailer_autoconfirm: false, password_min_length: Math.max(12, auth.password_min_length || 0),
+    mailer_autoconfirm: false, password_min_length: 6, password_required_characters: '',
   };
   if (Object.entries(desiredAuth).some(([key, value]) => auth[key] !== value)) await supabase('auth', 'PATCH', desiredAuth);
   const realtime = await supabase('realtime');

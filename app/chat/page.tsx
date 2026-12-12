@@ -7,7 +7,6 @@ import Image from 'next/image';
 import { usePlatform } from '@/components/Platform';
 import PrivateAudio from '@/components/PrivateAudio';
 import { createVoiceRecorder } from '@/lib/voice';
-import { requestCall } from '@/components/AudioCalls';
 import { therapistAvailability } from '@/lib/presence';
 import {
   Mic,
@@ -20,7 +19,6 @@ import {
   Plus,
   ArrowLeft,
   ArrowUpRight,
-  Phone,
   Sun,
   Moon,
   Palette,
@@ -743,19 +741,6 @@ function TrueFullscreenChat() {
                   <strong>+ {t('Buy', 'ግዛ')}</strong>
                 </button>
               )}
-              <button
-                type="button"
-                className="native-book-icon-btn"
-                title="Start audio call"
-                aria-label="Start audio call"
-                onClick={() => {
-                  void ensureConversation(selectedId)
-                    .then(requestCall)
-                    .catch(error => setErrorMessage(error.message));
-                }}
-              >
-                <Phone size={18} />
-              </button>
               <button
                 type="button"
                 className="native-theme-chip"

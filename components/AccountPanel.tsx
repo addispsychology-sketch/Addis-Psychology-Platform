@@ -242,7 +242,7 @@ export default function AccountPanel() {
       const { data: current } = await db.auth.getUser();
       const update: { data: { full_name: string }; email?: string; password?: string } = { data: { full_name: name.trim() } };
       if (email.trim() && email.trim() !== current.user?.email) update.email = email.trim();
-      if (password) { if (password.length < 12) throw new Error('Use at least 12 characters for your password.'); update.password = password; }
+      if (password) { if (password.length < 6) throw new Error('Use at least 6 characters for your password.'); update.password = password; }
       const { error } = await db.auth.updateUser(update, { emailRedirectTo: window.location.origin + '/account' });
       if (error) throw error;
       if (profileReady) {
@@ -295,13 +295,13 @@ export default function AccountPanel() {
         </div>
 
         {recovery && userId ? <form onSubmit={e => { e.preventDefault(); void perform(async () => {
-          if (password.length < 12) throw new Error('Use at least 12 characters.');
+          if (password.length < 6) throw new Error('Use at least 6 characters.');
           if (password !== confirmPassword) throw new Error('Your passwords do not match.');
           const result = await getSupabase()!.auth.updateUser({ password });
           if (result.error) throw result.error;
           setPassword(''); setConfirmPassword(''); setRecovery(false); setSaved(true);
           router.replace('/account'); setNotice('Password updated. You’re ready to continue.');
-        }); }}><h2>A fresh start.</h2><p>Choose a new password to secure your account.</p><label>New password<input required type="password" minLength={12} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} /></label><label>Confirm new password<input required type="password" minLength={12} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label><button className="solid" disabled={busy}>{busy ? 'Saving…' : 'Save new password'} <ArrowRight size={16} /></button></form> : !userId ? (
+        }); }}><h2>A fresh start.</h2><p>Choose a new password to secure your account.</p><label>New password<input required type="password" minLength={6} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} /></label><label>Confirm new password<input required type="password" minLength={6} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label><button className="solid" disabled={busy}>{busy ? 'Saving…' : 'Save new password'} <ArrowRight size={16} /></button></form> : !userId ? (
           <>
             {mode !== 'reset' && mode !== 'verify-code' && (
               <div className="account-tabs">
@@ -425,12 +425,12 @@ export default function AccountPanel() {
                     <div className="account-password">
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        minLength={mode === 'signup' ? 12 : undefined}
+                        minLength={mode === 'signup' ? 6 : undefined}
                         required
                         autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                         value={password}
                         onChange={e => setPassword(e.target.value)}
-                        placeholder={mode === 'signup' ? 'At least 12 characters' : 'Your password'}
+                        placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
                       />
                       <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>
                         {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -478,7 +478,7 @@ export default function AccountPanel() {
             <details className="care-details"><summary>Profile & sign-in settings</summary><form onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
               <label>Your name<input autoComplete="name" maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
               <label>Email for reminders<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Add an email address" /><small>We’ll ask you to confirm a new address.</small></label>
-              <label>New password <span className="account-optional">optional</span><input type="password" minLength={12} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Leave blank to keep your password" /></label>
+              <label>New password <span className="account-optional">optional</span><input type="password" minLength={6} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Leave blank to keep your password" /></label>
               <div className="account-connection">
                 <strong><MessageCircle size={18} /> Telegram {connected ? 'connected ✓' : 'not connected'}</strong>
                 <p>{connected ? `Telegram ID ${connected}. ${phone ? 'Your phone is ready for phone-and-password sign-in.' : 'To add phone sign-in, open the bot, send /phone, and share your own number. Then set a password above.'}` : 'Connect once to receive private message alerts and appointment reminders.'}</p>
