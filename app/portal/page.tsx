@@ -1,5 +1,6 @@
 'use client';
 
+import {useLatestMessage} from '@/lib/useLatestMessage';
 import { Suspense, useState, useRef, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import NextLink from 'next/link';
@@ -8,6 +9,8 @@ import { Header, Footer, DemoNote, Photo, Modal } from '@/components/Shell';
 import PrivateAudio from '@/components/PrivateAudio';
 import { createVoiceRecorder } from '@/lib/voice';
 
+import WorkspaceBanner from '@/components/WorkspaceBanner';
+import '@/components/workspaces.css';
 import PortalCalendar from '@/components/PortalCalendar';
 import PortalSettings from '@/components/PortalSettings';
 import { dateKey } from '@/lib/calendar';
@@ -68,7 +71,7 @@ function TherapistPortalInner() {
   const person = people.find(p => p.id === ownTherapistId);
   const personSettings = settings(id);
   const appointments = state.appointments.filter(a => a.therapist === id);
-  const receipts = state.receipts.filter(r => r.therapist === id);
+
   const thread = messages.filter(m => m.therapist === id && m.conversationId === activeConversation);
   const lastMessageId=thread.at(-1)?.id;
   useEffect(()=>{
@@ -88,11 +91,7 @@ function TherapistPortalInner() {
     setActiveConversation(linkedConversation);
   }, [linkedConversation, conversations, ownTherapistId, setActiveConversation]);
 
-  useEffect(() => {
-    if (tab === 'chat') {
-      chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [tab, thread.length]);
+  useLatestMessage(chatBottomRef,activeConversation||'',thread.at(-1)?.id||'',tab==='chat'&&!!person);
 
   useEffect(() => {
     alive.current = true;
@@ -269,7 +268,7 @@ function TherapistPortalInner() {
     <>
       <Header />
       <main className={`platform-main wide therapist-portal ${tab === 'chat' ? 'portal-chat-open' : ''}`} style={{ paddingBottom: '80px' }}>
-        <DemoNote />
+        <DemoNote /><WorkspaceBanner label="ADDIS / YOUR PRACTICE" title="Room for your work." description="Your conversations, appointments and clinical tools, thoughtfully in one place."><button onClick={()=>setTab('chat')}>Open conversations ↗</button><button onClick={()=>setTab('calendar')}>Your schedule</button><button onClick={()=>setTab('assessments')}>Assessments</button></WorkspaceBanner>
 
         {/* ── PRACTITIONER HERO BAR ── */}
         <section className="portal-hero-card">
@@ -379,9 +378,9 @@ function TherapistPortalInner() {
                 </span>
               </div>
               <div className="admin-metric-card">
-                <small>{t('Simulated Practice Revenue', 'ጠቅላላ ገቢ (ማሳያ)')}</small>
-                <strong>{money(receipts.reduce((n, r) => n + r.amount, 0))}</strong>
-                <span className="trend">{receipts.length} {t('package orders', 'የጥቅል ሽያጮች')}</span>
+                <small>{t('Booked session value', 'የተያዙ ቀጠሮዎች ዋጋ')}</small>
+                <strong>{money(appointments.filter(a=>a.status==='confirmed'||a.status==='completed').reduce((n,a)=>n+a.price,0))}</strong>
+                <span className="trend">{t('Confirmed & completed · not payment received','የተረጋገጡ እና የተጠናቀቁ ቀጠሮዎች')}</span>
               </div>
             </div>
 
@@ -418,7 +417,7 @@ function TherapistPortalInner() {
                   <div className="empty-state">
                     <p>{t('No appointment requests yet. New requests will appear here.', 'ቀጠሮ የለም። እንደ ደንበኛ የሙከራ ቀጠሮ ይያዙ።')}</p>
                     <NextLink className="solid compact" href={`/schedule/${id}`}>
-                      {t('Simulate Client Booking', 'ቀጠሮ ይሞክሩ')}
+                      {t('Preview booking page', 'ቀጠሮ ይሞክሩ')}
                     </NextLink>
                   </div>
                 ) : (
@@ -458,7 +457,7 @@ function TherapistPortalInner() {
                 </div>
 
                 {!thread.length ? (
-                  <p className="muted">{t('No messages in this visit yet.', 'መልዕክት የለም።')}</p>
+                  <p className="muted">{t('No client messages yet.', 'መልዕክት የለም።')}</p>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {thread.slice(-3).map(m => (
@@ -695,7 +694,7 @@ function TherapistPortalInner() {
         <div className="portal-footer" style={{ marginTop: '40px' }}>
           <small>
             {t(
-              'Messages are stored in Supabase. Voice notes are stored privately in Cloudflare R2.',
+              'Your client conversations are private. Keep your availability and profile up to date.',
               'የማሳያ መረጃ በዚህ አሳሽ ይቀመጣል።'
             )}
           </small>

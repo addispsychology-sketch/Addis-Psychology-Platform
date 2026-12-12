@@ -9,6 +9,8 @@ import { usePlatform, statusLabel } from '@/components/Platform';
 import { Header, Footer, Photo, Modal } from '@/components/Shell';
 import { dateKey } from '@/lib/calendar';
 import { motion } from 'framer-motion';
+import WorkspaceBanner from '@/components/WorkspaceBanner';
+import '@/components/workspaces.css';
 import AdminBroadcast from '@/components/AdminBroadcast';
 import {AdminAssessments} from '@/components/AssessmentManagement';
 
@@ -250,7 +252,8 @@ export default function AdminPortal() {
   const today = dateKey();
   const totalBookings = bookings.length;
   const todayBookings = bookings.filter(a => a.date === today && a.status !== 'cancelled').length;
-  const totalRevenue = state.receipts.reduce((n, r) => n + r.amount, 0);
+  const approvedPayments=livePayments.filter(p=>p.status==='approved');
+  const totalRevenue = approvedPayments.reduce((n,p)=>n+(p.principal_cents+(p.fee_cents||0))/100,0);
   const pendingAppts = bookings.filter(a => a.status === 'pending');
   const allMessages = messages;
   const pendingPracticesCount = livePractices.filter(p => !p.approved).length;
@@ -314,7 +317,7 @@ export default function AdminPortal() {
       <div className="admin-layout">
         {/* ── SIDEBAR ── */}
         <aside className="admin-sidebar">
-          <div className="admin-sidebar-brand">
+          <div className="admin-sidebar-brand"><Image src="/addis-mark.png" alt="Addis Psychology" width={46} height={46} unoptimized/>
             <span>{t('MANAGEMENT CONSOLE', 'አስተዳደር')}</span>
             <h2>{t('Admin Portal', 'አስተዳዳሪ')}</h2>
           </div>
@@ -346,7 +349,7 @@ export default function AdminPortal() {
         </aside>
 
         {/* ── MAIN CONTENT ── */}
-        <main className="admin-content">
+        <main className="admin-content"><WorkspaceBanner label="ADDIS / PRACTICE OPERATIONS" title="Care, behind the scenes." description="A clear view of your practice. Review requests, support your practitioners and keep care moving."><button onClick={()=>setTab('bookings')}>Review appointments ↗</button><button onClick={()=>setTab('packages')}>Payment reviews</button><button onClick={()=>setTab('therapists')}>Practitioners</button></WorkspaceBanner>
           {adminNotice && (
             <div style={{ padding: '14px 20px', background: 'var(--ink)', color: 'var(--paper)', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>✓ {adminNotice}</span>
@@ -386,9 +389,9 @@ export default function AdminPortal() {
                   <span className="trend">{todayBookings > 0 ? 'Active schedule' : 'Clear today'}</span>
                 </div>
                 <div className="admin-metric-card">
-                  <small>{t('Package revenue', 'ጥቅል ሽያጭ')}</small>
+                  <small>{t('Approved payments', 'የተረጋገጡ ክፍያዎች')}</small>
                   <strong>{money(totalRevenue)}</strong>
-                  <span className="trend">{state.receipts.length} orders processed</span>
+                  <span className="trend">{approvedPayments.length} loaded transfers · before refunds</span>
                 </div>
                 <div className="admin-metric-card">
                   <small>{t('Pending approvals', 'በቀጠሮ ጠያቂዎች')}</small>

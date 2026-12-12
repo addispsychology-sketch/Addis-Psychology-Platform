@@ -1,5 +1,6 @@
 'use client';
 
+import {useLatestMessage} from '@/lib/useLatestMessage';
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -110,6 +111,10 @@ function TrueFullscreenChat() {
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [purchaseNotice, setPurchaseNotice] = useState('');
+  const [balanceVisible,setBalanceVisible]=useState(false);
+  const balanceTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  function flashBalance(){setBalanceVisible(true);if(balanceTimer.current)clearTimeout(balanceTimer.current);balanceTimer.current=setTimeout(()=>setBalanceVisible(false),3000);}
+  useEffect(()=>()=>{if(balanceTimer.current)clearTimeout(balanceTimer.current);},[]);
   const [quickPackageModal, setQuickPackageModal] = useState(false);
   const [modalStep, setModalStep] = useState<'pick' | 'pay'>('pick');
   const [modalBundle, setModalBundle] = useState<PackageKind>('comprehensive');
@@ -209,13 +214,7 @@ function TrueFullscreenChat() {
     };
   }, []);
 
-  useEffect(() => {
-    const stream=messagesEndRef.current?.parentElement;
-    if (!stream) return;
-    const hasMessages=messages.some(message=>message.therapist===selectedId);
-    if (hasMessages || isTherapistTyping) stream.scrollTo({top:stream.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-    else stream.scrollTo({top:0,behavior:'auto'});
-  }, [messages, selectedId, isTherapistTyping]);
+  useLatestMessage(messagesEndRef,String(selectedId),String(lastMessageId||'')+':'+isTherapistTyping,!showMobileList&&!!activePerson);
 
   // ── HOLD-TO-RECORD VOICE NOTE (PUSH-TO-TALK WITH SLIDE-TO-CANCEL) ──
   async function handleVoicePointerDown(e: React.PointerEvent<HTMLButtonElement>) {
@@ -279,7 +278,7 @@ function TrueFullscreenChat() {
           sendingRef.current = false;
           if (alive.current) {
             setSending(false);
-            if (!result.ok) setErrorMessage(result.error || 'Voice note could not be sent. Please retry.');
+            if (!result.ok) setErrorMessage(result.error || 'Voice note could not be sent. Please retry.');else flashBalance();
           }
         }
       };
@@ -368,6 +367,7 @@ function TrueFullscreenChat() {
     if (result.ok) {
       setInputText('');
       setErrorMessage('');
+      flashBalance();
     } else {
       setErrorMessage(result.error || 'Message failed. Please retry.');
     }
@@ -716,7 +716,7 @@ function TrueFullscreenChat() {
                   <h2>{activePerson.name}</h2>
                   {activePerson.badge && <span className="admin-badge green mini-badge">{activePerson.badge}</span>}
                 </div>
-                <button className="thread-profile-link" onClick={()=>setBioId(selectedId)}>{t("Meet your therapist","ስለ ባለሙያዎ")} <ArrowUpRight size={11}/></button><div className="native-status-inline">
+                <div className="native-status-inline">
                   <span className={`native-dot-mini ${isAvailableNow ? 'online' : ''}`} />
                   <span className="status-countdown-label">
                     {isAvailableNow
@@ -943,7 +943,7 @@ function TrueFullscreenChat() {
           </div>
 
           <footer className="native-composer-dock">
-            <div className="native-composer-balance-bar" aria-live="polite">
+            {userId&&(balanceVisible||isLowCredits)&&<div className="native-composer-balance-bar" aria-live="polite">
               <span className="balance-tokens">
                 <MessageSquare size={13} /> <strong>{credits.texts}</strong> {t('texts', 'ጽሑፎች')} <span>·</span>{' '}
                 <Mic size={13} /> <strong>{(credits.voiceSeconds / 60).toFixed(1)}</strong>{' '}
@@ -953,22 +953,7 @@ function TrueFullscreenChat() {
                 <Plus size={13} />
                 {t('Add credits', 'ጥቅል ግዛ')}
               </button>
-            </div>
-
-            {isLowCredits && (
-              <div className="credit-low-alert-pill" role="status">
-                <span>
-                  ⚠{' '}
-                  {t(
-                    `Balance: ${credits.texts} texts · ${formatVoiceTime(credits.voiceSeconds)} voice minutes. Top up to keep sending.`,
-                    `የቀረው: ${credits.texts} ጽሑፎች · ${formatVoiceTime(credits.voiceSeconds)} የድምፅ ደቂቃ። ለመቀጠል ጥቅል ይግዙ።`
-                  )}
-                </span>
-                <button type="button" onClick={() => openPackageModal()}>
-                  {t('Top up →', 'ጥቅል ግዛ →')}
-                </button>
-              </div>
-            )}
+            </div>}
 
             {purchaseNotice && (
               <div role="status" className="native-success-bar">
@@ -981,7 +966,8 @@ function TrueFullscreenChat() {
               </div>
             )}
 
-            {isHoldingVoice && (
+            {userId ? (<div className={'native-input-bar'+(isHoldingVoice?' is-recording':'')}>
+              {isHoldingVoice ? (
               <div className={`native-voice-recording-strip ${isSlidToCancel ? 'canceling' : ''}`}>
                 <div className="recording-wave-indicator">
                   <span className="native-recording-pulsar" />
@@ -1003,9 +989,7 @@ function TrueFullscreenChat() {
                   </small>
                 </div>
               </div>
-            )}
-
-            {userId ? (<div className="native-input-bar">
+             ) : (
               <textarea
                 ref={composerRef}
                 rows={1}
@@ -1030,7 +1014,7 @@ function TrueFullscreenChat() {
                     handleSendText();
                   }
                 }}
-              />
+              />)}
 
               <button
                 type="button"
@@ -1049,7 +1033,7 @@ function TrueFullscreenChat() {
 
               <button
                 type="button"
-                className="solid native-send-btn"
+                className={'solid native-send-btn'+(isHoldingVoice?' composer-hidden':'')}
                 disabled={sending || !userId || credits.texts <= 0 || !inputText.trim()}
                 onClick={() => handleSendText()}
                 aria-label={t('Send message', 'መልዕክት ላክ')}
