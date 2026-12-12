@@ -5,6 +5,8 @@ import { Mic, Send, Square, ArrowUpRight } from 'lucide-react';
 import { Modal } from './Shell';
 import PrivateAudio from './PrivateAudio';
 import {AssessmentChatDemo} from './AssessmentPreview';
+import RichMessageEditor from './RichMessageEditor';
+import {MessageText} from './MessageFormatting';
 import { createVoiceRecorder } from '@/lib/voice';
 
 export default function GuestChatDemo({close,therapist}:{close:()=>void;therapist:number}) {
@@ -46,9 +48,9 @@ export default function GuestChatDemo({close,therapist}:{close:()=>void;therapis
   function send(){if(!text.trim()||recording)return;setNotes(current=>[...current,{id:crypto.randomUUID(),text:text.trim()}]);setText('');}
   return <Modal title="Try the conversation" close={close}>
     <div className="guest-demo-notice"><strong>LOCAL DEMO · NOT SENT TO A THERAPIST</strong><p>Try text and a voice note without signing in. Nothing is uploaded or charged. Your demo disappears when you close it. Please use a short sample, not personal information.</p></div>
-    <AssessmentChatDemo compact/><div className="guest-demo-history" role="log" aria-label="Local demo messages"><p className="guest-demo-intro">Your words, your pace. Try a hello below.</p>{notes.map(note=><div className="guest-demo-message" key={note.id}><small>You · demo only</small>{note.text?<p>{note.text}</p>:note.audio?<PrivateAudio src={note.audio}/>:null}</div>)}<div ref={end}/></div>
+    <AssessmentChatDemo compact/><div className="guest-demo-history" role="log" aria-label="Local demo messages"><p className="guest-demo-intro">Your words, your pace. Try a hello below.</p>{notes.map(note=><div className="guest-demo-message" key={note.id}>{note.text?<p><MessageText text={note.text}/></p>:note.audio?<PrivateAudio src={note.audio}/>:null}</div>)}<div ref={end}/></div>
     {error&&<p role="alert" className="guest-demo-error">{error}</p>}
-    <div className="guest-demo-composer">{recording?<p className="demo-recording" role="status">Recording · 0:{String(seconds).padStart(2,'0')}</p>:<textarea aria-label="Demo message" placeholder="Try a hello…" value={text} maxLength={2000} disabled={recording} onChange={event=>setText(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();send();}}}/> }<button onClick={()=>recording?recorder.current?.stop():void startRecording()} aria-label={recording?'Stop and keep demo voice note':'Record demo voice note'} disabled={pending}>{recording?<Square size={18}/>:<Mic size={19}/>}</button><button className={recording?'composer-hidden':undefined} onClick={send} disabled={!text.trim()||recording} aria-label="Send demo message"><Send size={18}/></button></div>
+    <div className="guest-demo-composer">{recording?<p className="demo-recording" role="status">Recording · 0:{String(seconds).padStart(2,'0')}</p>:<RichMessageEditor label="Demo message" placeholder="Try a hello…" value={text} disabled={recording} onChange={setText} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();send();}}}/> }<button onClick={()=>recording?recorder.current?.stop():void startRecording()} aria-label={recording?'Stop and keep demo voice note':'Record demo voice note'} disabled={pending}>{recording?<Square size={18}/>:<Mic size={19}/>}</button><button className={recording?'composer-hidden':undefined} onClick={send} disabled={!text.trim()||recording} aria-label="Send demo message"><Send size={18}/></button></div>
     <Link className="guest-demo-signin" href={'/account?next='+encodeURIComponent('/chat?therapist='+therapist)}>Ready to talk to your therapist? Sign in <ArrowUpRight size={15}/></Link>
   </Modal>;
 }

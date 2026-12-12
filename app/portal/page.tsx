@@ -1,11 +1,12 @@
 'use client';
 
+import {useNarrowScreen} from '@/lib/useNarrowScreen';
 import {useLatestMessage} from '@/lib/useLatestMessage';
 import { Suspense, useState, useRef, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import NextLink from 'next/link';
 import { usePlatform, statusLabel } from '@/components/Platform';
-import { Header, Footer, DemoNote, Photo, Modal } from '@/components/Shell';
+import { Header, Footer, Photo, Modal } from '@/components/Shell';
 import PrivateAudio from '@/components/PrivateAudio';
 import { createVoiceRecorder } from '@/lib/voice';
 
@@ -18,6 +19,12 @@ import { motion } from 'framer-motion';
 import { useConversationActivity } from '@/lib/useConversationActivity';
 import ConversationActivity from '@/components/ConversationActivity';
 import EditableMessage from '@/components/EditableMessage';
+import RichMessageEditor from '@/components/RichMessageEditor';
+import MessageStamp from '@/components/MessageStamp';
+import {MessageText} from '@/components/MessageFormatting';
+import {useReadReceipt,wasMessageRead} from '@/lib/useReadReceipt';
+import {messageClock,chatClock} from '@/lib/chat-time';
+import {MessageCircle,CalendarDays,LayoutDashboard,SlidersHorizontal,UserRound,ClipboardList,Search,Mic,Send} from 'lucide-react';
 import {AssessmentConversation,TherapistAssessments} from '@/components/AssessmentManagement';
 
 const CLINICAL_TEMPLATES = [
@@ -40,7 +47,7 @@ const CLINICAL_TEMPLATES = [
 ];
 
 function TherapistPortalInner() {
-  const { t, people, markAsRead, unreadConversation, userId, ownTherapistId, conversations, activeConversation, setActiveConversation, setViewedConversation, state, messages, reply, money, date, clear, settings, updateSettings, updateAppointment } =
+  const { t, people, markAsRead, unreadConversation, userId, ownTherapistId, conversations, activeConversation, setActiveConversation, setViewedConversation, state, messages, reply, money, date, clear, settings, updateSettings, messagesReady, error:cloudError, refreshDirectory } =
     usePlatform();
   const searchParams = useSearchParams();
   const linkedConversation = searchParams.get('conversation');
@@ -49,6 +56,7 @@ function TherapistPortalInner() {
   const id = ownTherapistId || initialTherapist;
   const [tab, setTab] = useState<'overview' | 'chat' | 'calendar' | 'rates' | 'profile' | 'assessments'>(linkedConversation || searchParams.get('tab') === 'chat' ? 'chat' : 'overview');
   const [showChatInfo, setShowChatInfo] = useState(false);
+  const [clientSearch,setClientSearch]=useState(''),[unreadOnly,setUnreadOnly]=useState(false),[mobileInbox,setMobileInbox]=useState(true);
   const [replyText, setReplyText] = useState('');
   const [reset, setReset] = useState(false);
 
@@ -74,15 +82,24 @@ function TherapistPortalInner() {
 
   const thread = messages.filter(m => m.therapist === id && m.conversationId === activeConversation);
   const lastMessageId=thread.at(-1)?.id;
+  const ownConversations=conversations.filter(c=>c.therapist_id===ownTherapistId);
+  const inbox=ownConversations.map(c=>{const notes=messages.filter(m=>m.conversationId===c.id);return {...c,last:notes.at(-1),unread:unreadConversation(c.id)};}).sort((a,b)=>(b.last?.at||'').localeCompare(a.last?.at||''));
+  const visibleInbox=inbox.filter(c=>(!unreadOnly||c.unread>0)&&('Client '+c.client_id.slice(0,8)+' '+(c.last?.text||'')).toLowerCase().includes(clientSearch.toLowerCase()));
+  const selectedClient=ownConversations.find(c=>c.id===activeConversation);
+  const narrow=useNarrowScreen(800);
+  const roomVisible=tab==='chat'&&(!narrow||!mobileInbox);
+  const lastOutgoing=thread.filter(m=>m.from==='therapist').at(-1)?.at;
+  const peerReadAt=useReadReceipt(activeConversation,lastOutgoing,!!userId&&roomVisible);
+  useEffect(()=>{if(!linkedConversation&&ownTherapistId&&!conversations.some(c=>c.id===activeConversation&&c.therapist_id===ownTherapistId)){const first=conversations.find(c=>c.therapist_id===ownTherapistId);if(first)setActiveConversation(first.id);}},[linkedConversation,ownTherapistId,conversations,activeConversation,setActiveConversation]);
   useEffect(()=>{
-    const read=()=>{if(tab==='chat' && activeConversation && lastMessageId && document.visibilityState==='visible') void markAsRead(activeConversation,lastMessageId);};
+    const read=()=>{if(roomVisible && activeConversation && lastMessageId && document.visibilityState==='visible') void markAsRead(activeConversation,lastMessageId);};
     read();document.addEventListener('visibilitychange',read);
     return ()=>document.removeEventListener('visibilitychange',read);
-  },[tab,activeConversation,lastMessageId,markAsRead]);
+  },[roomVisible,activeConversation,lastMessageId,markAsRead]);
   useEffect(()=>{
-    setViewedConversation(tab==='chat'?activeConversation:'');
+    setViewedConversation(roomVisible?activeConversation:'');
     return ()=>setViewedConversation('');
-  },[tab,activeConversation,setViewedConversation]);
+  },[roomVisible,activeConversation,setViewedConversation]);
   const pendingAppointments = appointments.filter(a => a.status === 'pending');
   const todayBookings = appointments.filter(a => a.date === dateKey() && a.status !== 'cancelled');
 
@@ -91,7 +108,7 @@ function TherapistPortalInner() {
     setActiveConversation(linkedConversation);
   }, [linkedConversation, conversations, ownTherapistId, setActiveConversation]);
 
-  useLatestMessage(chatBottomRef,activeConversation||'',thread.at(-1)?.id||'',tab==='chat'&&!!person);
+  useLatestMessage(chatBottomRef,activeConversation||'',thread.at(-1)?.id||'',roomVisible&&!!person);
 
   useEffect(() => {
     alive.current = true;
@@ -174,7 +191,7 @@ function TherapistPortalInner() {
 
   const tabs: [typeof tab, string, string, number?][] = [
     ['overview', '📊', t('Overview', 'አጠቃላይ')],
-    ['chat', '💬', t('Live Chat Desk', 'የቀጥታ ቻት'), conversations.reduce((n,c)=>n+unreadConversation(c.id),0)],
+    ['chat', '💬', t('Conversations', 'ውይይቶች'), conversations.reduce((n,c)=>n+unreadConversation(c.id),0)],
     ['calendar', '📅', t('Calendar & Bookings', 'የቀጠሮ ሰሌዳ'), pendingAppointments.length],
     ['rates', '⚙️', t('Rates & Schedule', 'ዋጋና የሥራ ሰዓት')],
     ['assessments','📋',t('Assessments','ግምገማዎች')],
@@ -268,7 +285,7 @@ function TherapistPortalInner() {
     <>
       <Header />
       <main className={`platform-main wide therapist-portal ${tab === 'chat' ? 'portal-chat-open' : ''}`} style={{ paddingBottom: '80px' }}>
-        <DemoNote /><WorkspaceBanner label="ADDIS / YOUR PRACTICE" title="Room for your work." description="Your conversations, appointments and clinical tools, thoughtfully in one place."><button onClick={()=>setTab('chat')}>Open conversations ↗</button><button onClick={()=>setTab('calendar')}>Your schedule</button><button onClick={()=>setTab('assessments')}>Assessments</button></WorkspaceBanner>
+        <WorkspaceBanner label="ADDIS / YOUR PRACTICE" title={tab==='chat'?'A space to listen.':'Room for your work.'} description={tab==='chat'?'Your client inbox. Text, voice notes and assessments, together.':'Your conversations, appointments and clinical tools, thoughtfully in one place.'}><button onClick={()=>{setTab('chat');setMobileInbox(true);}}>Open conversations ↗</button><button onClick={()=>setTab('calendar')}>Your schedule</button><button onClick={()=>setTab('assessments')}>Assessments</button></WorkspaceBanner>
 
         {/* ── PRACTITIONER HERO BAR ── */}
         <section className="portal-hero-card">
@@ -313,7 +330,7 @@ function TherapistPortalInner() {
                 disabled={recording || sending || Boolean(draftAudio)}
                 value={activeConversation}
                 onChange={e => {
-                  setActiveConversation(e.target.value);
+                  setActiveConversation(e.target.value);setTab('chat');setMobileInbox(false);
                   setReplyText('');
                   setDraftAudio('');
                 }}
@@ -324,22 +341,20 @@ function TherapistPortalInner() {
               </select>
             </label>
 
-            <NextLink href="/register" className="portal-register-chip">
-              <span>+ {t('Register New Practitioner', 'አዲስ ባለሙያ ይመዝገቡ')}</span>
-            </NextLink>
+            <button className="portal-register-chip" onClick={()=>setTab('rates')}>Availability & hours ↗</button>
           </div>
         </section>
 
         {/* ── PORTAL NAVIGATION TABS ── */}
         <nav className="portal-tabs-upgraded" aria-label={t('Portal navigation', 'የፖርታል ማውጫ')}>
-          {tabs.map(([key, icon, label, badgeCount]) => (
+          {tabs.map(([key, , label, badgeCount]) => (
             <button
               key={key}
               aria-pressed={tab === key}
               onClick={() => setTab(key)}
               className="portal-tab-btn"
             >
-              <span>{icon}</span>
+              <span>{key==='overview'?<LayoutDashboard size={18}/>:key==='chat'?<MessageCircle size={18}/>:key==='calendar'?<CalendarDays size={18}/>:key==='rates'?<SlidersHorizontal size={18}/>:key==='profile'?<UserRound size={18}/>:<ClipboardList size={18}/>}</span>
               <strong>{label}</strong>
               {badgeCount !== undefined && badgeCount > 0 && (
                 <span className="portal-tab-badge">{badgeCount}</span>
@@ -369,8 +384,8 @@ function TherapistPortalInner() {
                 </span>
               </div>
               <div className="admin-metric-card">
-                <small>{t('Live Chat Messages', 'የቻት መልዕክቶች')}</small>
-                <strong>{thread.length}</strong>
+                <small>{t('Client messages', 'የቻት መልዕክቶች')}</small>
+                <strong>{messages.filter(m=>m.therapist===id).length}</strong>
                 <span className="trend">
                   <NextLink href="#" onClick={e => { e.preventDefault(); setTab('chat'); }} style={{ fontSize: '11px', textDecoration: 'underline' }}>
                     {t('Open desk →', 'ቻት ክፈት →')}
@@ -430,7 +445,7 @@ function TherapistPortalInner() {
                           <div>
                             <strong>{a.client}</strong>{a.phone && <p><a href={`tel:${a.phone}`}>{a.phone}</a>{a.language && ` · ${a.language}`}</p>}
                             <small style={{ display: 'block', color: 'var(--muted-text)', marginTop: '2px' }}>
-                              📅 {date(`${a.date}T12:00`)} · ⏰ {a.time} ({a.sessionKind==='live_call'?'◉ Live audio · 30 min':a.medium === 'online' ? '💻 Online' : '🏥 In-person'})
+                              📅 {date(`${a.date}T12:00`)} · ⏰ {chatClock(a.time).western} ({a.sessionKind==='live_call'?'◉ Live audio · 30 min':a.medium === 'online' ? '💻 Online' : '🏥 In-person'})
                             </small>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -456,18 +471,18 @@ function TherapistPortalInner() {
                   </button>
                 </div>
 
-                {!thread.length ? (
+                {!inbox.length ? (
                   <p className="muted">{t('No client messages yet.', 'መልዕክት የለም።')}</p>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {thread.slice(-3).map(m => (
+                    {messages.filter(m=>m.therapist===id).slice(-3).map(m => (
                       <div key={m.id} style={{ border: '1px solid var(--ink)', padding: '10px', background: m.from === 'therapist' ? 'var(--surface-soft)' : 'var(--paper)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontFamily: 'Space Mono, monospace' }}>
                           <strong>{m.from === 'client' ? t('Client Inquiry', 'የደንበኛ ጥያቄ') : person.name}</strong>
-                          <span>{new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          <span>{messageClock(m.at).western}</span>
                         </div>
                         <p style={{ margin: '6px 0 0', fontSize: '13px' }}>
-                          {m.text || t('🎙️ Voice recording', '🎙️ የድምፅ መልዕክት')}
+                          <MessageText text={m.text||t('Voice note','የድምፅ መልዕክት')}/>
                         </p>
                       </div>
                     ))}
@@ -497,51 +512,29 @@ function TherapistPortalInner() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
-            className={`therapist-chat-workspace ${showChatInfo ? 'show-chat-info' : ''}`}
+            className={`therapist-chat-workspace ${showChatInfo ? 'show-chat-info' : ''} ${mobileInbox?'portal-show-inbox':'portal-show-thread'}`}
           >
             {/* Header / Sub-bar */}
             <div className="therapist-chat-header">
               <button type="button" onClick={() => setTab('overview')} aria-label={t('Back to portal', 'ወደ ፖርታል ተመለስ')}>←</button>
-              <Photo id={id} name={person.name} />
-              <div className="therapist-desk-title">
-                <span className="eyebrow">{t('CONFIDENTIAL CLINICAL DESK', 'የባለሙያ ሚስጥራዊ ቻት')}</span>
-                <h2>{person.name}</h2>
-              </div>
-              <div className="therapist-desk-actions">
-                <button className="chat-info-toggle" aria-expanded={showChatInfo} onClick={() => setShowChatInfo(v => !v)}>{t('Client & tools', 'ደንበኛ እና መሳሪያዎች')}</button>
-                <NextLink href={`/chat?therapist=${id}`} className="solid compact client-preview-link" style={{ textDecoration: 'none' }}>
-                  👀 {t('Preview Client View', 'የደንበኛውን ገጽ እይ')} ↗
-                </NextLink>
-              </div>
+              <div className="therapist-desk-title"><span className="eyebrow">PRIVATE CONVERSATION</span><h2>{selectedClient?'Client '+selectedClient.client_id.slice(0,8):'Your client inbox'}</h2></div>
+              <div className="therapist-desk-actions"><button onClick={()=>setMobileInbox(v=>!v)} className="portal-inbox-toggle"><MessageCircle size={16}/> Inbox {inbox.length}</button><button className="chat-info-toggle" aria-expanded={showChatInfo} onClick={()=>{setShowChatInfo(v=>!v);setMobileInbox(true);}}>Quick replies</button></div>
             </div>
 
             {/* Split workspace: Client metadata on left, Chat stream on right */}
             <div className="therapist-chat-split">
               {/* Left Column: Client Case Info & Quick Clinical Actions */}
               <aside className="therapist-chat-client-info">
-                <div className="client-info-card">
-                  <div className="client-avatar-badge">
-                    <span>👤</span>
-                  </div>
-                  <h3 style={{ fontSize: '16px', margin: '8px 0 2px' }}>
-                    {t('Active Client', 'ተጠቃሚ')}
-                  </h3>
-                  <small style={{ color: 'var(--muted-text)', fontFamily: 'Space Mono, monospace' }}>
-                    {activeConversation ? `Conversation ${activeConversation.slice(0, 8)}` : 'No client selected'}
-                  </small>
-
-                  <div style={{ margin: '14px 0', borderTop: '2px solid var(--ink)', paddingTop: '10px', fontSize: '12px' }}>
-                    <p style={{ margin: '4px 0' }}>
-                      💬 <strong>{thread.filter(m => m.from === 'client').length}</strong> {t('incoming notes', 'የተላኩ ማስታወሻዎች')}
-                    </p>
-                    <p style={{ margin: '4px 0' }}>
-                      🔒 {t('Private participant-only conversation', 'በመሳሪያው ብቻ የሚቀመጥ ሚስጥር')}
-                    </p>
-                  </div>
-                </div>
-
+                <div className="portal-inbox-heading"><h3>Conversations</h3><span>{inbox.length}</span></div>
+                <label className="portal-inbox-search"><Search size={16}/><input aria-label="Search client conversations" placeholder="Find a conversation…" value={clientSearch} onChange={e=>setClientSearch(e.target.value)}/></label>
+                <div className="portal-inbox-filters"><button aria-pressed={!unreadOnly} onClick={()=>setUnreadOnly(false)}>All</button><button aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(true)}>Unread</button></div>
+                {cloudError&&<p role="alert">Messages could not sync. <button onClick={()=>void refreshDirectory()}>Retry connection</button></p>}
+                {!messagesReady&&!inbox.length&&<p role="status">Loading your conversations…</p>}
+                {messagesReady&&!inbox.length&&<p className="portal-inbox-empty">When a client messages your profile, their conversation appears here. This inbox uses your signed-in practitioner account.</p>}
+                {inbox.length>0&&!visibleInbox.length&&<p className="portal-inbox-empty">No matching conversations.</p>}
+                <div className="portal-inbox-list">{visibleInbox.map(c=><button key={c.id} aria-pressed={activeConversation===c.id} disabled={recording||sending||!!draftAudio} onClick={()=>{setActiveConversation(c.id);setReplyText('');setSendError('');setMobileInbox(false);}}><span className="portal-client-initial">{c.client_id.slice(0,2).toUpperCase()}</span><span className="portal-client-preview"><strong>Client {c.client_id.slice(0,8)}</strong><small>{c.last?.audio?'Voice note':c.last?.text?.replace(/[*~`]/g,'')||'Start a conversation'}</small></span><span className="portal-inbox-status">{c.last&&<time>{messageClock(c.last.at).western}</time>}{c.unread>0&&<b>{c.unread}</b>}</span></button>)}</div>
                 {/* Quick Clinical Response Presets */}
-                <div className="clinical-presets-box">
+                <details className="clinical-presets-box" open={showChatInfo}><summary>Quick reply suggestions</summary>
                   <span className="eyebrow">{t('CLINICAL PRESET RESPONSES', 'ዝግጁ የሕክምና ምላሾች')}</span>
                   <div className="presets-list">
                     {CLINICAL_TEMPLATES.map((tmpl, idx) => (
@@ -549,14 +542,14 @@ function TherapistPortalInner() {
                         key={idx}
                         type="button"
                         className="preset-btn"
-                        onClick={() => setReplyText(tmpl.text)}
+                        onClick={() => {setReplyText(tmpl.text);setMobileInbox(false);}} disabled={!activeConversation}
                       >
                         <strong>+ {tmpl.label}</strong>
                         <small>{tmpl.text.slice(0, 60)}…</small>
                       </button>
                     ))}
                   </div>
-                </div>
+                </details>
               </aside>
 
               {/* Right Column: Live Conversation Thread & Practitioner Composer */}
@@ -568,7 +561,7 @@ function TherapistPortalInner() {
                       <h3>{t('No messages in this thread yet.', 'እስካሁን ምንም መልዕክት የለም።')}</h3>
                       <p>
                         {t(
-                          'Clients will send text or voice check-ins here. You can send a welcome note to initiate communication.',
+                          activeConversation?'Send a welcome note, or wait for your client’s next message.':'Choose a client from your inbox to read and reply. New conversations appear when clients message your profile.',
                           'ደንበኞች መልዕክት ሲልኩ እዚህ ይደርሳል። ሰላምታ ለመላክ ከዚህ በታች መጻፍ ይችላሉ።'
                         )}
                       </p>
@@ -583,18 +576,13 @@ function TherapistPortalInner() {
                           animate={{ opacity: 1, y: 0 }}
                           className={`therapist-message-bubble ${isMe ? 'from-therapist' : 'from-client'}`}
                         >
-                          <div className="msg-header">
-                            <strong>{isMe ? person.name : t('Client', 'ደንበኛ')}</strong>
-                            <time>
-                              {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </time>
-                          </div>
-                          {m.text && <EditableMessage message={m} mine={isMe} bodyClass="msg-content" />}
+                          {m.text && <EditableMessage message={m} mine={isMe} bodyClass="msg-content" meta={<MessageStamp at={m.at} mine={isMe} read={wasMessageRead(m.at,peerReadAt)} edited={!!m.editedAt}/>} />}
                           {m.audio && (
                             <div className="msg-audio-wrap">
                               <PrivateAudio src={m.audio} />
                             </div>
                           )}
+                          {!m.text&&<MessageStamp at={m.at} mine={isMe} read={wasMessageRead(m.at,peerReadAt)}/>}
                         </motion.article>
                       );
                     })
@@ -634,30 +622,18 @@ function TherapistPortalInner() {
                       }}
                       className="therapist-input-form"
                     >
-                      <textarea
-                        rows={2}
-                        aria-label={t('Reply to client', 'ለደንበኛ ምላሽ')}
-                        value={replyText}
-                        onChange={e => { setReplyText(e.target.value); activity.typing(Boolean(e.target.value.trim())); }}
-                        placeholder={t('Type a clinical response or guidance… (Press Enter to send)', 'የሕክምና ምላሽ ይጻፉ… (ለመላክ Enter ይጫኑ)')}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            handleSendText();
-                          }
-                        }}
-                      />
+                      <RichMessageEditor label={t('Reply to client','ለደንበኛ ምላሽ')} value={replyText} disabled={!activeConversation||sending} onChange={value=>{setReplyText(value);activity.typing(Boolean(value.trim()));}} placeholder={activeConversation?'Write a reply…':'Choose a conversation to reply'} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();handleSendText();}}}/>
                       <div className="therapist-input-actions">
                         <button
                           type="button"
-                          onClick={startRecording}
+                          onClick={startRecording} disabled={!activeConversation||sending}
                           title={t('Record voice note', 'የድምፅ መልዕክት ቅረፅ')}
                           style={{ fontSize: '18px', padding: '0 14px' }}
                         >
-                          🎙️
+                          <Mic size={20}/>
                         </button>
                         <button type="submit" className="solid" disabled={sending || !activeConversation || !replyText.trim()}>
-                          {t('Send Reply', 'ምላሽ ላክ')} →
+                          <Send size={18}/><span className="sr-only">Send reply</span>
                         </button>
                       </div>
                     </form>
@@ -695,7 +671,7 @@ function TherapistPortalInner() {
           <small>
             {t(
               'Your client conversations are private. Keep your availability and profile up to date.',
-              'የማሳያ መረጃ በዚህ አሳሽ ይቀመጣል።'
+              'የደንበኞችዎ ውይይቶች የግል ናቸው። የሥራ ሰዓትዎን እና መገለጫዎን ያዘምኑ።'
             )}
           </small>
           <button onClick={() => setReset(true)} style={{ fontSize: '11px' }}>

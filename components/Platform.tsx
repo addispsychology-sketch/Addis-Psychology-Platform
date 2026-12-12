@@ -128,7 +128,7 @@ type API = {
   send: (id: number, type: 'text' | 'voice', content: string, durationSeconds?: number) => Promise<{ok: boolean, error?: string}>;
   reply: (id: number, text?: string, audio?: string, durationSeconds?: number) => Promise<{ok:boolean,error?:string}>;
   updateSettings: (id: number, s: Settings) => Promise<boolean>;
-  updateAppointment: (id: string, patch: Partial<Appointment>) => void;
+  updateAppointment: (id: string, patch: Partial<Appointment>) => Promise<{ok:boolean;error?:string}>;
   refreshAppointments: () => Promise<void>;
   save: (id: number) => void;
   register: (r: Registration) => Promise<number>;
@@ -279,7 +279,7 @@ export function Platform({ children }: { children: ReactNode }) {
     send: async (...args) => { const result=await cloud.send(...args); if(result.ok) await finances.refresh(); return result; },
     reply: async (id, text, audio, durationSeconds) => cloud.send(id, audio ? 'voice' : 'text', audio || text || '', durationSeconds),
     updateSettings: cloud.updateSettings,
-    updateAppointment: (id, patch) => { void bookings.update(id, patch); },
+    updateAppointment: bookings.update,
     refreshAppointments: bookings.refresh,
     save: id => {
       const s = stateRef.current;

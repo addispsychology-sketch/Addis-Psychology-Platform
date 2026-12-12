@@ -40,8 +40,8 @@ export function useAppointments(userId: string | null) {
   async function update(id: string, patch: Partial<Appointment>) {
     try {
       await authenticatedFetch('/api/bookings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status: patch.status }) });
-      await refresh();
-    } catch (error) { setError(error instanceof Error ? error.message : 'Please try again.'); }
+      await refresh();return {ok:true};
+    } catch (error) { const message=error instanceof Error?error.message:'Please try again.';setError(message);return {ok:false,error:message}; }
   }
   return { appointments: snapshot?.userId === userId ? snapshot.rows : [], error: userId ? error : '', refresh, update };
 }

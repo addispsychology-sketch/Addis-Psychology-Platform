@@ -1,5 +1,6 @@
 'use client';
 
+import {useNarrowScreen} from '@/lib/useNarrowScreen';
 import {useLatestMessage} from '@/lib/useLatestMessage';
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -29,7 +30,7 @@ import {
   Sparkles,
   LockKeyhole,
   Headphones,
-  CheckCheck,
+
   Package,
   Heart,
   SlidersHorizontal,
@@ -44,14 +45,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useConversationActivity } from '@/lib/useConversationActivity';
 import ConversationActivity from '@/components/ConversationActivity';
 import EditableMessage from '@/components/EditableMessage';
-import {MessageFormatToolbar} from '@/components/MessageFormatting';
+import RichMessageEditor from '@/components/RichMessageEditor';
+import MessageStamp from '@/components/MessageStamp';
+import {useReadReceipt,wasMessageRead} from '@/lib/useReadReceipt';
 import ChatAvailability from '@/components/ChatAvailability';
 import {AssessmentConversation} from '@/components/AssessmentManagement';
 import {AssessmentChatDemo} from '@/components/AssessmentPreview';
 import GuestChatDemo from '@/components/GuestChatDemo';
 import PackageArtwork from '@/components/PackageArtwork';
 import TherapistBio from '@/components/TherapistBio';
-import { chatClock, messageClock } from '@/lib/chat-time';
+import { chatClock } from '@/lib/chat-time';
 
 const savedKey='addis-saved-therapists';
 function subscribeSaved(callback:()=>void) { window.addEventListener('storage',callback); window.addEventListener('addis-saved-change',callback); return ()=>{window.removeEventListener('storage',callback);window.removeEventListener('addis-saved-change',callback);}; }
@@ -93,6 +96,10 @@ function TrueFullscreenChat() {
   const selectedId = people.some(p => p.id === requestedId) ? requestedId : people[0]?.id ?? initialId;
   const selectedConversationId = conversations.find(c => c.therapist_id === selectedId && c.client_id === userId)?.id;
   const [showMobileList, setShowMobileList] = useState(!params.get('therapist'));
+  const narrow=useNarrowScreen();
+  const roomVisible=!narrow||!showMobileList;
+  const lastOutgoing=messages.filter(m=>m.conversationId===selectedConversationId&&m.from==='client').at(-1)?.at;
+  const peerReadAt=useReadReceipt(selectedConversationId,lastOutgoing,!!userId&&roomVisible);
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [connectionFilter, setConnectionFilter] = useState<'all' | 'saved' | 'ongoing'>('all');
@@ -121,8 +128,8 @@ function TrueFullscreenChat() {
   const [modalBundle, setModalBundle] = useState<PackageKind>('comprehensive');
   const [guestDemo,setGuestDemo]=useState(false);
   const [bioId, setBioId] = useState<number | null>(null);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
-  const [showFormatting,setShowFormatting]=useState(false);
+  const composerRef = useRef<HTMLDivElement>(null);
+
   const activity = useConversationActivity(selectedConversationId, userId, isHoldingVoice);
   const isTherapistTyping = activity.remote !== 'idle';
   const [sending, setSending] = useState(false);
@@ -154,23 +161,23 @@ function TrueFullscreenChat() {
 
   useEffect(() => {
     setActiveConversation(selectedConversationId || '');
-    setViewedConversation(selectedConversationId || '');
+    setViewedConversation(roomVisible?selectedConversationId||'':'');
     return () => {
       setActiveConversation('');
       setViewedConversation('');
     };
-  }, [selectedConversationId, setActiveConversation, setViewedConversation]);
+  }, [selectedConversationId, roomVisible, setActiveConversation, setViewedConversation]);
 
   useEffect(() => {
     const read = () => {
-      if (selectedConversationId && lastMessageId && document.visibilityState === 'visible') {
+      if (roomVisible && selectedConversationId && lastMessageId && document.visibilityState === 'visible') {
         void markAsRead(selectedConversationId, lastMessageId);
       }
     };
     read();
     document.addEventListener('visibilitychange', read);
     return () => document.removeEventListener('visibilitychange', read);
-  }, [selectedConversationId, lastMessageId, markAsRead]);
+  }, [selectedConversationId, lastMessageId, roomVisible, markAsRead]);
 
   const isLowCredits = (credits.texts > 0 && credits.texts <= 5) || (credits.voiceSeconds > 0 && credits.voiceSeconds <= 60);
 
@@ -903,8 +910,7 @@ function TrueFullscreenChat() {
                     className={`native-msg-row ${isMe ? 'out' : 'in'}`}
                   >
                     <div className="native-bubble">
-                      <small className="native-bubble-author">{isMe ? t('You', 'እርስዎ') : activePerson.name}</small>
-                      {m.text && <EditableMessage message={m} mine={isMe} bodyClass="native-bubble-body" />}
+                      {m.text && <EditableMessage message={m} mine={isMe} bodyClass="native-bubble-body" meta={<MessageStamp at={m.at} mine={isMe} read={wasMessageRead(m.at,peerReadAt)} edited={!!m.editedAt}/>} />}
                       {m.audio && (
                         <div className="native-bubble-audio">
                           <PrivateAudio src={m.audio} />
@@ -916,22 +922,8 @@ function TrueFullscreenChat() {
                           )}
                         </div>
                       )}
-                      <div className="native-bubble-meta">
-                        <time
-                          dateTime={m.at}
-                          title={`${messageClock(m.at).western} · Addis Ababa / ${messageClock(m.at, lang === 'am').ethiopian} · Ethiopian clock`}
-                        >
-                          <span>{messageClock(m.at).western}</span>
-                          <span className="message-ethiopian-time">
-                            {messageClock(m.at, lang === 'am').ethiopian} · {t('Ethiopian', 'ኢትዮጵያ')}
-                          </span>
-                        </time>
-                        {isMe && (
-                          <span className="native-ticks" aria-label="Sent">
-                            <CheckCheck size={14} />
-                          </span>
-                        )}
-                      </div>
+                      {!m.text&&<MessageStamp at={m.at} mine={isMe} read={wasMessageRead(m.at,peerReadAt)}/>}
+
                     </div>
                   </motion.div>
                 );
@@ -968,9 +960,7 @@ function TrueFullscreenChat() {
               </div>
             )}
 
-            {userId&&showFormatting&&!isHoldingVoice&&<MessageFormatToolbar input={composerRef} value={inputText} onChange={setInputText}/>}
             {userId ? (<div className={'native-input-bar'+(isHoldingVoice?' is-recording':'')}>
-              {!isHoldingVoice&&<button type="button" className="message-format-toggle" aria-label="Format message" aria-expanded={showFormatting} onClick={()=>setShowFormatting(v=>!v)}>Aa</button>}
               {isHoldingVoice ? (
               <div className={`native-voice-recording-strip ${isSlidToCancel ? 'canceling' : ''}`}>
                 <div className="recording-wave-indicator">
@@ -994,31 +984,8 @@ function TrueFullscreenChat() {
                 </div>
               </div>
              ) : (
-              <textarea
-                ref={composerRef}
-                rows={1}
-                aria-label={t('Message box', 'የመልዕክት መጻፊያ')}
-                placeholder={
-                  !userId
-                    ? t('Sign in to start messaging', 'መልዕክት ለመላክ ይግቡ')
-                    : !credits.texts
-                    ? t('Buy text credits to send a message', 'ጽሑፍ ለመላክ ጥቅል ይግዙ')
-                    : t('Type message… (Enter to send)', 'መልዕክት ይጻፉ…')
-                }
-                value={inputText}
-                maxLength={2000}
-                disabled={isHoldingVoice || !userId || credits.texts <= 0}
-                onChange={e => {
-                  setInputText(e.target.value);
-                  activity.typing(Boolean(e.target.value.trim()));
-                }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSendText();
-                  }
-                }}
-              />)}
+              <RichMessageEditor inputRef={composerRef} label={t('Message box','የመልዕክት መጻፊያ')} placeholder={credits.texts>0?t('Message…','መልዕክት…'):t('Add text credits to message','የጽሑፍ ክሬዲት ይጨምሩ')} value={inputText} disabled={!userId||credits.texts<=0} onChange={value=>{setInputText(value);activity.typing(Boolean(value.trim()));}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();handleSendText();}}}/>)}
+
 
               <button
                 type="button"
