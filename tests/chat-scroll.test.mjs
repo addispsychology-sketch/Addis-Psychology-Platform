@@ -9,8 +9,8 @@ test('opening a room reaches latest messages after layout and preserves delibera
  const end={current:{parentElement:pane}};
  class Observer{constructor(fn){resize=fn;}observe(){}disconnect(){disconnected++;}}
  const output=ts.transpileModule(readFileSync(new URL('../lib/useLatestMessage.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const module={exports:{}};new Function('require','module','exports','requestAnimationFrame','cancelAnimationFrame','ResizeObserver',output)(()=>react,module,module.exports,fn=>{frame=fn;return 1;},()=>{},Observer);
- function render(room,revision,open=true){cursor=0;module.exports.useLatestMessage(end,room,revision,open);frame?.();frame=null;}
+ const loaded={exports:{}};new Function('require','module','exports','requestAnimationFrame','cancelAnimationFrame','ResizeObserver',output)(()=>react,loaded,loaded.exports,fn=>{frame=fn;return 1;},()=>{},Observer);
+ function render(room,revision,open=true){cursor=0;loaded.exports.useLatestMessage(end,room,revision,open);frame?.();frame=null;}
  render('therapist-a','m1');assert.equal(scrolls.at(-1),1200);
  pane.scrollHeight=1400;resize();assert.equal(scrolls.at(-1),1400,'late audio/card layout stays at latest');
  pane.scrollTop=200;listeners.get('scroll')();const before=scrolls.length;render('therapist-a','m2');assert.equal(scrolls.length,before,'new messages do not drag readers away from older messages');
