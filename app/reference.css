@@ -127,6 +127,19 @@ body.reference-platform .person-pricing-strip strong { color:var(--ref-lime); fo
 body.reference-platform .person-card .solid { background:var(--ref-lime); color:var(--ref-charcoal) !important; padding:12px 15px; }
 body.reference-platform .person-card .solid.secondary { background:var(--ref-turquoise) !important; color:var(--ref-charcoal) !important; border:0 !important; }
 body.reference-platform .view-profile-btn { border:0; border-top:1px solid #52616a; border-radius:0; background:transparent; color:var(--ref-turquoise); margin-top:17px; font-size:10px; padding:14px 0 0; }
+body.reference-platform.theme-colorful .person-card {
+ --surface:#243a36;
+ --surface-soft:#1c302d;
+ --text:#f2f7ed;
+ --muted-text:#bfd5ca;
+ --rule:#59786e;
+ --rule-soft:var(--rule);
+ background:var(--surface) !important;
+}
+body.reference-platform.theme-colorful .person-card .person-pricing-strip { background:var(--surface-soft); }
+body.reference-platform.theme-colorful .person-card .view-profile-btn { background:transparent; color:#7bf1d7; border-color:var(--rule); }
+body.reference-platform.theme-white .person-card .tags span { background:#e2f1e6; color:#28604c; border-color:#a7c8b6 !important; }
+body.reference-platform.theme-white .person-card .view-profile-btn { color:#216550; }
 /* Shared cards cover account, booking, registration, practitioner and admin workflows. */
 body.reference-platform :is(.account-card,.admin-login-card,.admin-content,.admin-sidebar,.admin-section,.admin-chart-box,.admin-metric-card,.registration-main-card,.registration-preview-box,.registration-tips-box,.registration-success-card,.portal-hero-card,.portal-alert-card,.portal-appointment-row,.practice-calendar,.schedule-board,.profile-pricing-box,.chat-availability-card,.review-appointment-form,.confirmed-booking-box,.booking-person,.booking-calendar,.booking-row,.receipt-row,.client-info-card,.clinical-presets-box,.terms-copy,.terms-index,.empty-state) {
  --ink:var(--ref-lime); --paper:var(--ref-charcoal); --surface:var(--ref-charcoal); --surface-soft:var(--ref-deep); --text:var(--ref-light); --muted-text:var(--ref-muted); --accent:var(--ref-turquoise); --accent-soft:#31565a; --on-accent:var(--ref-charcoal); --rule:#53626b; --rule-soft:#53626b;
@@ -704,6 +717,24 @@ body.reference-platform .platform-modal .profile-pricing-box { border-radius:22p
 body.reference-platform .platform-modal .profile-pricing-box strong { color:#b8f18a; }
 body.reference-platform .platform-modal ul { padding:18px 20px 18px 35px; border:1px solid #789f7b44; border-radius:20px; background:#b7e49708; line-height:1.9; }
 body.reference-platform .platform-modal .profile-top { padding:20px; border-radius:24px; background:#00ebd70b; }
+body.reference-platform.theme-colorful .platform-modal:has(:is(.profile-detail,.therapist-bio-card)) {
+ --surface:#243a36;
+ --surface-soft:#1c302d;
+ --paper:var(--surface);
+ --text:#f2f7ed;
+ --muted-text:#c5dbd0;
+ --rule:#59786e;
+ --rule-soft:var(--rule);
+ background:var(--surface) url('/reference-stars.svg') center/520px !important;
+}
+body.reference-platform.theme-colorful .platform-modal :is(.therapist-bio-card,.profile-pricing-box,.chat-availability-card) {
+ --surface:#29463e;
+ --ink:var(--text);
+ background:var(--surface);
+ color:var(--text);
+}
+body.reference-platform.theme-colorful .platform-modal .therapist-bio-hero { background:#1c302d; }
+body.reference-platform.theme-colorful .platform-modal .bio-hours { background:#1c302d; }
 body.reference-platform #express-checkout { scroll-margin-top:100px; outline:none; }
 body.reference-platform #express-checkout:focus-visible { outline:2px solid #a9fb60; outline-offset:5px; border-radius:25px; }
 body.reference-platform .feature-guide-highlight { position:fixed; pointer-events:none; z-index:100; border:2px solid #b0f57e; border-radius:23px; box-shadow:0 0 0 6px #a9fb6015,0 0 35px #00ebd71a; transition:top .25s,left .25s,width .25s,height .25s; }

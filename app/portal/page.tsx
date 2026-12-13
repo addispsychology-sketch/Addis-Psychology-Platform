@@ -65,7 +65,6 @@ function TherapistPortalInner() {
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [draftAudio, setDraftAudio] = useState('');
   const [sendError,setSendError]=useState('');
-  const activity=useConversationActivity(tab==='chat'?activeConversation:undefined,userId,recording);
   const recordStarted=useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -88,6 +87,7 @@ function TherapistPortalInner() {
   const selectedClient=ownConversations.find(c=>c.id===activeConversation);
   const narrow=useNarrowScreen(800);
   const roomVisible=tab==='chat'&&(!narrow||!mobileInbox);
+  const activity=useConversationActivity(roomVisible ? selectedClient?.id : undefined,userId,recording);
   const lastOutgoing=thread.filter(m=>m.from==='therapist').at(-1)?.at;
   const peerReadAt=useReadReceipt(activeConversation,lastOutgoing,!!userId&&roomVisible);
   useEffect(()=>{if(!linkedConversation&&ownTherapistId&&!conversations.some(c=>c.id===activeConversation&&c.therapist_id===ownTherapistId)){const first=conversations.find(c=>c.therapist_id===ownTherapistId);if(first)setActiveConversation(first.id);}},[linkedConversation,ownTherapistId,conversations,activeConversation,setActiveConversation]);

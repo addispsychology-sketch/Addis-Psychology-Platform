@@ -4235,9 +4235,9 @@ body .demo-note span { color: var(--muted-text) !important; }
 [data-theme="dark"] .profile-photo { background: #dce4dc; color: #17241d; }
 [data-theme="dark"] :is(.eyebrow, .section-line, .result-count) { color: var(--muted-text); }
 [data-theme="dark"] :is(.tag, .tags span, .presence) { background: var(--accent-soft); color: var(--text); border-color: var(--rule); }
-[data-theme="colorful"] .person-card:nth-child(3n+1) { background: #eef2e6; }
-[data-theme="colorful"] .person-card:nth-child(3n+2) { background: #f4e8df; }
-[data-theme="colorful"] .person-card:nth-child(3n+3) { background: #efebf7; }
+[data-theme="colorful"] body:not(.reference-platform) .person-card:nth-child(3n+1) { background: #eef2e6; }
+[data-theme="colorful"] body:not(.reference-platform) .person-card:nth-child(3n+2) { background: #f4e8df; }
+[data-theme="colorful"] body:not(.reference-platform) .person-card:nth-child(3n+3) { background: #efebf7; }
 body .native-empty-box { background: var(--surface); color: var(--text); border-color: var(--rule); }
 body .native-empty-box p { color: var(--muted-text); }
 [data-theme="colorful"] .native-wallpaper-canvas { background-size: 100% 100%; background-repeat: no-repeat; }

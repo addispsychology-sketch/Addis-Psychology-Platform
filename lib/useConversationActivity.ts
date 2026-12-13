@@ -5,6 +5,8 @@ import { getSupabase } from './supabase';
 import { usePageVisible } from './usePageVisible';
 
 type Activity = 'typing' | 'recording' | 'idle';
+const REFRESH_INTERVAL = 10_000;
+const REMOTE_EXPIRY = 15_000;
 // Supabase reuses a channel with the same topic until its asynchronous leave completes.
 const closingChannels=new Map<string,Promise<unknown>>();
 export function useConversationActivity(conversationId: string | undefined, userId: string | null, recording: boolean) {
@@ -18,8 +20,8 @@ export function useConversationActivity(conversationId: string | undefined, user
   const sendActivity = useCallback((state: Activity) => {
     const changed=local.current!==state;
     local.current=state;
-    if (!subscribed.current || !userId) return;
-    if (!changed && Date.now() - lastSent.current < 2500) return;
+    if (!changed || !subscribed.current || !userId) return;
+    if (state !== 'idle' && document.visibilityState !== 'visible') return;
     lastSent.current = Date.now();
     void channel.current?.send({type:'broadcast',event:'activity',payload:{user:userId,state}});
   }, [userId]);
@@ -31,8 +33,9 @@ export function useConversationActivity(conversationId: string | undefined, user
     let timeout:ReturnType<typeof setTimeout>;
     const topicName=`typing:${conversationId}`;
     let topic:RealtimeChannel | null=null;
-    const publish=()=>{
-      if(!disposed && subscribed.current && document.visibilityState==='visible' && Date.now()-lastSent.current>=2500) {
+    const publish=(requested = false)=>{
+      if (!disposed && subscribed.current && local.current !== 'idle' && document.visibilityState === 'visible'
+        && (requested || Date.now() - lastSent.current >= REFRESH_INTERVAL)) {
         lastSent.current=Date.now();
         void topic?.send({type:'broadcast',event:'activity',payload:{user:userId,state:local.current}});
       }
@@ -47,27 +50,30 @@ export function useConversationActivity(conversationId: string | undefined, user
         if(disposed || payload?.user===userId || !['typing','recording','idle'].includes(payload?.state)) return;
         setReceived({conversation:conversationId,state:payload.state});
         clearTimeout(timeout);
-        timeout=setTimeout(()=>setReceived({conversation:conversationId,state:'idle'}),7000);
+        if (payload.state !== 'idle') {
+          timeout=setTimeout(()=>setReceived({conversation:conversationId,state:'idle'}),REMOTE_EXPIRY);
+        }
       }).on('broadcast',{event:'activity-request'},({payload})=>{
-        if(payload?.user!==userId) publish();
+        if(payload?.user!==userId) publish(true);
       });
       // Flush input that started while joining, and ask for the participant's current state.
       topic.subscribe(status=>{
         if(disposed) return;
         subscribed.current=status==='SUBSCRIBED';
         if(subscribed.current) {
-          publish();
+          publish(true);
           void topic?.send({type:'broadcast',event:'activity-request',payload:{user:userId}});
         }
       });
     };
     void join().catch(()=>{});
-    // Only active composition emits a pulse; no HTTP requests or database writes.
-    const pulse=setInterval(()=>{if(local.current!=='idle') publish();},3000);
+    // The local timer checks elapsed time; only active composition sends a refresh.
+    const pulse=setInterval(publish,1000);
     return ()=>{
       disposed=true;
-      if(subscribed.current) void topic?.send({type:'broadcast',event:'activity',payload:{user:userId,state:'idle'}});
+      if(subscribed.current && local.current!=='idle') void topic?.send({type:'broadcast',event:'activity',payload:{user:userId,state:'idle'}});
       subscribed.current=false;channel.current=null;clearTimeout(timeout);clearInterval(pulse);
+      setReceived(current => current.conversation === conversationId ? {conversation:'',state:'idle'} : current);
       if(idleTimer.current) clearTimeout(idleTimer.current);
       if(topic) {
         const closing=db.removeChannel(topic);
@@ -82,7 +88,7 @@ export function useConversationActivity(conversationId: string | undefined, user
     if(!recording) {sendActivity('idle');return;}
     sendActivity('recording');
     return ()=>{sendActivity('idle');};
-  },[recording,conversationId,sendActivity]);
+  },[recording,conversationId,visible,sendActivity]);
   const typing=useCallback((hasText=true)=>{
     sendActivity(hasText?'typing':'idle');
     if(idleTimer.current) clearTimeout(idleTimer.current);

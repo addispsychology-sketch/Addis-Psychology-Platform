@@ -7,16 +7,42 @@ export function useReadReceipt(conversation:string|undefined,lastOutgoing:string
  const visible=usePageVisible();
  const [receipt,setReceipt]=useState<{conversation:string;readAt:string|null}>({conversation:'',readAt:null});
  useEffect(()=>{
-  if(!enabled||!visible||!conversation||!/^[a-f0-9-]{36}$/i.test(conversation)||!lastOutgoing||!documentIsVisible())return;
-  let alive=true,timer:ReturnType<typeof setTimeout>;
-  const refresh=async()=>{try{
-   const data=await authenticatedFetch('/api/inbox?conversation='+encodeURIComponent(conversation));
-   if(!alive)return;const readAt=typeof data.readAt==='string'?data.readAt:null;
-   setReceipt({conversation,readAt});if(wasMessageRead(lastOutgoing,readAt))return;
-  }catch{/* A failed request must never claim that a message was read. */}
-  if(alive&&documentIsVisible())timer=setTimeout(refresh,20000);
+  if (!enabled || !visible || !conversation || !/^[a-f0-9-]{36}$/i.test(conversation) || !lastOutgoing) return;
+  let alive = true;
+  let checking = false;
+  let confirmed = false;
+  let delay = 20_000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refresh = async () => {
+   if (!alive || checking || confirmed || !documentIsVisible()) return;
+   checking = true;
+   try {
+    const data = await authenticatedFetch('/api/inbox?conversation=' + encodeURIComponent(conversation));
+    if (!alive) return;
+    const readAt = typeof data.readAt === 'string' ? data.readAt : null;
+    setReceipt({conversation,readAt});
+    confirmed = wasMessageRead(lastOutgoing, readAt);
+   } catch {
+    // Keep the last confirmed status when a request fails.
+   } finally {
+    checking = false;
+    if (alive && !confirmed && documentIsVisible()) {
+     timer = setTimeout(refresh, delay);
+     delay = Math.min(delay * 2, 120_000);
+    }
+   }
   };
-  void refresh();return()=>{alive=false;clearTimeout(timer);};
+  const onVisibility = () => {
+   clearTimeout(timer);
+   if (documentIsVisible()) void refresh();
+  };
+  void refresh();
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+   alive = false;
+   clearTimeout(timer);
+   document.removeEventListener('visibilitychange', onVisibility);
+  };
  },[conversation,lastOutgoing,enabled,visible]);
  return receipt.conversation===conversation?receipt.readAt:null;
 }

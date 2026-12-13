@@ -130,7 +130,7 @@ function TrueFullscreenChat() {
   const [bioId, setBioId] = useState<number | null>(null);
   const composerRef = useRef<HTMLDivElement>(null);
 
-  const activity = useConversationActivity(selectedConversationId, userId, isHoldingVoice);
+  const activity = useConversationActivity(roomVisible ? selectedConversationId : undefined, userId, isHoldingVoice);
   const isTherapistTyping = activity.remote !== 'idle';
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
@@ -154,10 +154,10 @@ function TrueFullscreenChat() {
   const lastMessageId = thread.at(-1)?.id;
 
   useEffect(() => {
-    if (!userId || !hasCredits || ownTherapistId || !people.some(p => p.id === selectedId && !p.badge) || selectedConversationId) return;
+    if (!roomVisible || !userId || !hasCredits || ownTherapistId || !people.some(p => p.id === selectedId && !p.badge) || selectedConversationId) return;
     void ensureConversation(selectedId).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, userId, hasCredits, ownTherapistId, people.length, selectedConversationId]);
+  }, [selectedId, userId, hasCredits, ownTherapistId, people.length, selectedConversationId, roomVisible]);
 
   useEffect(() => {
     setActiveConversation(selectedConversationId || '');
