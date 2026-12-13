@@ -410,6 +410,21 @@ export function renderAuthEmail({ title, preheader, copy, action, url, code = fa
 export function renderEmailConfirmationTemplate(confirmUrl = '{{ .ConfirmationURL }}', name = ''): string {
   return renderAuthEmail({ title: 'You’re almost in.', preheader: 'Confirm your email and take your next step with Addis Psychology.', copy: (name ? 'Welcome, ' + name + '. ' : 'Welcome to Addis Psychology. ') + 'Confirm your email to get started. Use the code below, or open the button on the device where you want to sign in.', action: 'Confirm my email', url: confirmUrl, code: true });
 }
+export function renderPracticeApplicationEmail({ recipientName, applicationUrl }: { recipientName: string; applicationUrl: string }): { subject: string; html: string; text: string } {
+  return {
+    subject: 'Addis Psychology — therapist application received',
+    html: renderRawBlockEmail({
+      eyebrow: 'PRACTICE APPLICATION / RECEIVED',
+      title: 'Your application is in.',
+      subtitle: `Hello ${recipientName}, we have received your therapist application.`,
+      bodyHtml: '<p class="body-copy">Our team will review the profile and documents you submitted. We will send you another update when the review status changes.</p><p class="body-copy">You can return to your therapist portal at any time to continue managing your practice.</p>',
+      ctaText: 'Open therapist portal',
+      ctaUrl: applicationUrl,
+      footerNote: 'This message confirms receipt only. It is not an approval notice.',
+    }),
+    text: `Addis Psychology\n\nYour therapist application is in.\n\nHello ${recipientName}, we have received your therapist application. Our team will review the profile and documents you submitted and send an update when the review status changes.\n\nOpen your therapist portal: ${applicationUrl}\n\nThis confirms receipt only. It is not an approval notice.`,
+  };
+}
 export function renderPasswordResetTemplate(resetUrl = '{{ .ConfirmationURL }}'): string {
   return renderAuthEmail({ title: 'A fresh start.', preheader: 'Set a new password for your Addis Psychology account.', copy: 'Forgot your password? It happens. Follow the secure link below to choose a new one and return to your space.', action: 'Choose a new password', url: resetUrl });
 }

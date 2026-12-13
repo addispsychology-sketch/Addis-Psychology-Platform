@@ -99,16 +99,12 @@ export default function RegisterPage() {
         setError(t('Please enter your full professional name.', 'እባክዎ ሙሉ የሙያ ስምዎን ያስገቡ።'));
         return false;
       }
-      if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) {
-        setError(t('Please provide a valid email address.', 'ትክክለኛ ኢሜይል አድራሻ ያስገቡ።'));
-        return false;
-      }
-      if (!form.phone.trim()) {
-        setError(t('Please provide a contact phone number.', 'የመገኛ ስልክ ቁጥር ያስገቡ።'));
+      if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email)) {
+        setError(t('Enter a valid email address, or leave it blank if you signed in with Telegram.', 'ትክክለኛ ኢሜይል ያስገቡ፣ በቴሌግራም ከገቡ ግን ባዶ ይተዉት።'));
         return false;
       }
       if (!applicationFiles.photo) {
-        setError(t('Upload a square professional profile photo to continue.', 'ካሬ የሆነ የሙያ ፎቶ ይጫኑ።'));
+        setError(t('Upload a professional profile photo to continue.', 'የሙያ መገለጫ ፎቶ ይጫኑ።'));
         return false;
       }
       return true;
@@ -195,7 +191,7 @@ export default function RegisterPage() {
         <p className="lede">
           {createdId
             ? t(
-                'Your application is saved. The project owner must approve your credentials before clients can find your practice or start a conversation.',
+                'Your application is complete. We’ll send a confirmation to your connected Telegram chat or verified email. The team will review your credentials before clients can find your practice or start a conversation.',
                 'የሙያ መገለጫዎ በተሳካ ሁኔታ ተመዝግቧል። አሁን የቀጠሮ ሰሌዳዎንና የደንበኛ ውይይቶችን ማስተዳደር ይችላሉ።'
               )
             : t(
@@ -346,7 +342,7 @@ export default function RegisterPage() {
 
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                         <label>
-                          {t('Professional Email', 'የሥራ ኢሜይል')}
+                          {t('Professional Email (optional)', 'የሥራ ኢሜይል (አማራጭ)')}
                           <input
                             type="email"
                             placeholder="practitioner@clinic.et"
@@ -355,7 +351,7 @@ export default function RegisterPage() {
                           />
                         </label>
                         <label>
-                          {t('Direct Phone / Telegram', 'ስልክ ቁጥር')}
+                          {t('Contact Phone (optional)', 'ስልክ ቁጥር (አማራጭ)')}
                           <input
                             type="tel"
                             placeholder="+251 91 123 4567"
@@ -364,6 +360,12 @@ export default function RegisterPage() {
                           />
                         </label>
                       </div>
+
+                      <p className="muted" style={{ margin: '8px 0 0', fontSize: '12px', lineHeight: 1.6 }}>
+                        {t('Telegram ID sign-in is supported; Gmail and phone are not required. ', 'በቴሌግራም መለያ መግባት ይቻላል፤ Gmail እና ስልክ አያስፈልጉም። ')}
+                        <Link href="/account" style={{ color: 'var(--accent)', fontWeight: 700 }}>{t('Sign in or create an account with Telegram.', 'በቴሌግራም ይግቡ ወይም መለያ ይፍጠሩ።')}</Link>{' '}
+                        {t('Email and phone on this form are optional. Start a chat with the Addis Psychology bot so we can send your application confirmation there.', 'በዚህ ቅጽ ውስጥ ኢሜይልና ስልክ አማራጭ ናቸው። የማመልከቻ ማረጋገጫዎን እዚያ እንድንልክልዎ ከAddis Psychology ቦት ጋር ውይይት ይጀምሩ።')}
+                      </p>
 
                       <div style={{ marginTop: '16px' }}>
                         <PracticeApplicationFiles files={applicationFiles} kinds={['photo']} onChange={setApplicationFile} onPhotoPreview={setLocalPhotoPreview} />

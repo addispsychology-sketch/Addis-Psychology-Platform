@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { proofType } from './payment-proof';
 import { storeProfilePhoto } from './profile-photo';
 import {
-  checkPracticePortrait, PRACTICE_FILE_BUCKET, practiceFileLabels, practiceFileSpec,
+  PRACTICE_FILE_BUCKET, practiceFileLabels, practiceFileSpec,
   type PracticeFileKind, type PracticeFileRecord,
 } from './practice-application';
 
@@ -51,8 +51,8 @@ async function readPortrait(db: SupabaseClient, path: string) {
   const image=sharp(bytes,{limitInputPixels: 30_000_000});
   const {width,height,pages}=await image.metadata().catch(()=>{throw new Error('Could not read the profile photo. Choose a clear JPG or PNG image.');});
   if (pages && pages > 1) throw new Error('Choose a still profile photo.');
-  checkPracticePortrait(width,height);
-  return image.rotate().resize(600,600).jpeg({quality:90}).toBuffer()
+  if (!width || !height || width * height > 30_000_000) throw new Error('This profile photo is too large to process. Choose another image under 5 MB.');
+  return image.rotate().resize(600,600,{fit:'cover',position:'attention'}).jpeg({quality:90}).toBuffer()
     .catch(()=>{throw new Error('Could not process the profile photo. Please use a different image.');});
 }
 

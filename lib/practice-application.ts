@@ -32,9 +32,3 @@ export function practiceFileSpec(kind: PracticeFileKind, file: {size: number;typ
   const name = file.name.split(/[/\\]/).at(-1)?.trim().slice(0, 120).replace(/[\u0000-\u001f\u007f]/g, '') || `${kind}.${extension}`;
   return {name, extension, contentType: file.type, size: file.size};
 }
-
-export function checkPracticePortrait(width: number, height: number) {
-  if (width !== height || width < 600) {
-    throw new Error('Use a square profile photo that is at least 600 × 600 pixels.');
-  }
-}

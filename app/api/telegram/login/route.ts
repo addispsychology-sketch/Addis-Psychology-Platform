@@ -29,6 +29,10 @@ export async function POST(request: NextRequest) {
         .eq('id', id).eq('secret_hash', loginSecretHash(secret)).is('consumed_at', null).gt('expires_at', new Date().toISOString()).select('id').maybeSingle();
       if (consumeError || !consumed) throw new Error('This sign-in request was already used.');
       const result = await telegramSession({ id: Number(pending.telegram_id), name: 'Telegram member' }, pending.link_user_id || undefined, true);
+      // Website sign-in starts with /start login_UUID inside a verified private
+      // bot chat. In Telegram private chats the chat ID is the member's ID.
+      const {error:chatError}=await db.from('telegram_accounts').update({chat_id:Number(pending.telegram_id)}).eq('telegram_id',Number(pending.telegram_id));
+      if(chatError) throw new Error('Telegram sign-in completed, but notification setup could not finish. Please try again.');
       const response = NextResponse.json(result, { headers: noStore });
       response.cookies.set(loginCookieName(id), '', { maxAge: 0, path: '/api/telegram/login' });
       return response;

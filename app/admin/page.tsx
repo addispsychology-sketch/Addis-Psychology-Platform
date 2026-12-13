@@ -45,6 +45,7 @@ interface LivePractice {
   application?: {
     email?: string;
     phone?: string;
+    telegram_id?: number | string;
     license?: string;
     submitted_at?: string;
     agreement_version?: string;
@@ -575,14 +576,15 @@ export default function AdminPortal() {
                           inperson: settings(p.id).inperson,
                           presence: settings(p.id).presence,
                           approved: !state.registeredTherapists?.some(r => r.id === p.id),
-                          application: null as { email?: string; phone?: string; license?: string } | null,
+                          application: null as { email?: string; phone?: string; telegram_id?: number | string; license?: string } | null,
                         }))
                     )
                       .filter(p =>
                         p.name.toLowerCase().includes(therapistSearch.toLowerCase()) ||
                         p.title.toLowerCase().includes(therapistSearch.toLowerCase()) ||
                         (p.application?.email || '').toLowerCase().includes(therapistSearch.toLowerCase()) ||
-                        (p.application?.phone || '').includes(therapistSearch)
+                        (p.application?.phone || '').includes(therapistSearch) ||
+                        String(p.application?.telegram_id || '').includes(therapistSearch)
                       )
                       .map(p => {
                         const bCount = bookings.filter(
@@ -601,6 +603,7 @@ export default function AdminPortal() {
                                     <div style={{ fontSize: '11px', color: 'var(--muted-text)', marginTop: '2px', fontFamily: 'Space Mono, monospace' }}>
                                       {p.application.email && <span>✉ {p.application.email} </span>}
                                       {p.application.phone && <span>· ☎ {p.application.phone}</span>}
+                                      {p.application.telegram_id && <span style={{ display: 'block' }}>· Telegram ID: {p.application.telegram_id}</span>}
                                       {p.application.license && <span style={{ display: 'block' }}>Lic: {p.application.license}</span>}
                                     </div>
                                   )}

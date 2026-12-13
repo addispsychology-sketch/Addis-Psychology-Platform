@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/server-auth';
-import { apiError } from '@/lib/server-services';
+import { apiError, serviceDb } from '@/lib/server-services';
 import { telegramSession } from '@/lib/telegram-server';
 import { equalSecret, verifyMiniApp } from '@/lib/telegram-validation';
 import { approveBrowserLogin } from '@/lib/telegram-browser-login';
@@ -34,6 +34,12 @@ export async function POST(request: NextRequest) {
     } else throw new Error('Invalid Telegram sign-in.');
     const result = await telegramSession(identity, userId, input.create === true);
     if (input.browserLoginId) await approveBrowserLogin(input.browserLoginId, identity.id);
+    if (input.browserLoginId || typeof input.initData === 'string') {
+      // The mini app or website handoff runs in the bot's private chat, where
+      // Telegram's private chat ID is the member's Telegram ID.
+      const {error:chatError}=await serviceDb().from('telegram_accounts').update({chat_id:identity.id}).eq('telegram_id',identity.id);
+      if(chatError) throw new Error('Telegram sign-in completed, but notification setup could not finish. Please try again.');
+    }
     const response = NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
     response.cookies.delete('telegram_nonce');
     return response;
