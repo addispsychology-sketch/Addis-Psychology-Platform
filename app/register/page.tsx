@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePlatform, Registration } from '@/components/Platform';
 import { Page, DemoNote, Photo } from '@/components/Shell';
-import PhotoUpload from '@/components/PhotoUpload';
+import PracticeApplicationFiles from '@/components/PracticeApplicationFiles';
+import { APPOINTMENT_FEE_PERCENT, PRACTICE_AGREEMENT_VERSION, practiceFileKinds, type PracticeFileKind, type PracticeFiles } from '@/lib/practice-application';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const SPECIALTY_OPTIONS = [
@@ -35,15 +36,28 @@ export default function RegisterPage() {
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [agree, setAgree] = useState(false);
-  // Local blob URL for instant sidebar preview while the photo is still uploading
   const [localPhotoPreview, setLocalPhotoPreview] = useState('');
+  const [applicationFiles, setApplicationFiles] = useState<Partial<PracticeFiles>>({});
+
+  function setApplicationFile(kind: PracticeFileKind, file: File | undefined) {
+    setApplicationFiles(current => {
+      const next = { ...current };
+      if (file) next[kind] = file;
+      else delete next[kind];
+      return next;
+    });
+  }
+
+  function hasAllApplicationFiles(files: Partial<PracticeFiles>): files is PracticeFiles {
+    return practiceFileKinds.every(kind => files[kind] instanceof File);
+  }
 
   const [form, setForm] = useState<Registration>(
     state.registration || {
       name: '',
       email: '',
       phone: '',
-      title: 'Clinical Psychologist',
+      title: '',
       license: '',
       bio: '',
       languages: ['Amharic', 'English'],
@@ -93,6 +107,10 @@ export default function RegisterPage() {
         setError(t('Please provide a contact phone number.', 'የመገኛ ስልክ ቁጥር ያስገቡ።'));
         return false;
       }
+      if (!applicationFiles.photo) {
+        setError(t('Upload a square professional profile photo to continue.', 'ካሬ የሆነ የሙያ ፎቶ ይጫኑ።'));
+        return false;
+      }
       return true;
     }
 
@@ -103,6 +121,10 @@ export default function RegisterPage() {
       }
       if (!form.languages.length) {
         setError(t('Select at least one language for sessions.', 'ቢያንስ አንድ የሥራ ቋንቋ ይምረጡ።'));
+        return false;
+      }
+      if (!applicationFiles.education || !applicationFiles.cv) {
+        setError(t('Upload both an educational credential and your CV. Each file must be under 5 MB.', 'የትምህርት ማስረጃዎንና CV ዎን ይጫኑ፤ እያንዳንዱ ከ5 ሜባ ያነሰ መሆን አለበት።'));
         return false;
       }
       return true;
@@ -143,7 +165,15 @@ export default function RegisterPage() {
       setError(t('Please acknowledge the terms to proceed.', 'እባክዎ ውሉን ያረጋግጡ።'));
       return;
     }
-    try { const newId = await register(form); setCreatedId(newId); } catch (error) { setError(error instanceof Error ? error.message : 'Registration failed.'); }
+    if (!hasAllApplicationFiles(applicationFiles)) {
+      setError(t('Add your profile photo, educational credential and CV before submitting.', 'የመገለጫ ፎቶ፣ የትምህርት ማስረጃና CV ይጫኑ።'));
+      return;
+    }
+    try {
+      const submitted = await register(form, applicationFiles, agree);
+      update('photo', submitted.photo);
+      setCreatedId(submitted.id);
+    } catch (error) { setError(error instanceof Error ? error.message : 'Registration failed.'); }
   }
 
   const stepsList = [
@@ -169,7 +199,7 @@ export default function RegisterPage() {
                 'የሙያ መገለጫዎ በተሳካ ሁኔታ ተመዝግቧል። አሁን የቀጠሮ ሰሌዳዎንና የደንበኛ ውይይቶችን ማስተዳደር ይችላሉ።'
               )
             : t(
-                'Addis Psychology provides licensed mental health practitioners with an editorial digital sanctuary. Manage calendar slots, pricing, voice/text consultations, and secure client relationships in one place.',
+                'Addis Psychology gives counselors and mental health practitioners one place to share their qualifications, set rates, manage appointments and support clients through private messaging.',
                 'የቀጠሮ ሰሌዳዎን፣ የሥራ ሰዓትዎን፣ ዋጋዎችንና ሚስጥራዊ የደንበኛ ውይይቶችን በአንድ የተሟላ ቦታ ያስተዳድሩ።'
               )}
         </p>
@@ -198,7 +228,7 @@ export default function RegisterPage() {
                     ))}
                   </div>
                   <div style={{ font: '13px/1.6 Space Mono, monospace', color: 'var(--text)' }}>
-                    <strong>License:</strong> {form.license} &nbsp;|&nbsp;{' '}
+                    <strong>Professional reference:</strong> {form.license || 'Not provided'} &nbsp;|&nbsp;{' '}
                     <strong>Languages:</strong> {form.languages.join(', ')}<br />
                     <strong>Session Rates:</strong> Online: {form.onlinePrice} ETB · In-Person: {form.inpersonPrice} ETB
                   </div>
@@ -251,8 +281,8 @@ export default function RegisterPage() {
                 <h4>{t('Clinical Standards', 'የሙያ መመሪያ')}</h4>
                 <p>
                   {t(
-                    'All practitioners on Addis Psychology adhere to APA & Ethiopian Psychology Association ethics codes.',
-                    'ሁሉም ባለሙያዎች የኢትዮጵያ ሳይኮሎጂ ማህበርን የሥነ-ምግባር ደንቦች ያከብራሉ።'
+                'Work within your training and competence, protect confidentiality, maintain professional boundaries, and put client safety first.',
+                'በትምህርትዎና በብቃትዎ ወሰን ውስጥ ይስሩ፣ ሚስጥራዊነትን ይጠብቁ፣ ሙያዊ ድንበሮችን ያክብሩ፣ የደንበኛን ደህንነት ቅድሚያ ይስጡ።'
                   )}
                 </p>
               </div>
@@ -336,16 +366,12 @@ export default function RegisterPage() {
                       </div>
 
                       <div style={{ marginTop: '16px' }}>
-                        <PhotoUpload
-                          value={form.photo}
-                          onChange={v => update('photo', v)}
-                          onLocalPreview={setLocalPhotoPreview}
-                        />
+                        <PracticeApplicationFiles files={applicationFiles} kinds={['photo']} onChange={setApplicationFile} onPhotoPreview={setLocalPhotoPreview} />
                       </div>
                     </motion.div>
                   )}
 
-                  {/* ── STEP 2: CREDENTIALS & LICENSES ── */}
+                  {/* ── STEP 2: QUALIFICATIONS ── */}
                   {step === 1 && (
                     <motion.div
                       key="step1"
@@ -355,7 +381,7 @@ export default function RegisterPage() {
                       transition={{ duration: 0.2 }}
                     >
                       <h2 style={{ fontSize: '24px', marginBottom: '6px' }}>
-                        {t('2. Clinical Credentials & Title', '2. የሙያ ፈቃድና ማዕረግ')}
+                        {t('2. Qualifications & Title', '2. የትምህርት ማስረጃና ማዕረግ')}
                       </h2>
                       <p className="muted" style={{ margin: '0 0 20px', fontSize: '13px' }}>
                         {t('Demonstrate your clinical qualifications and language capabilities.', 'የሙያ ብቃትዎንና ቋንቋዎችን ያረጋግጡ።')}
@@ -365,7 +391,7 @@ export default function RegisterPage() {
                         {t('Primary Clinical Title', 'የሙያ ማዕረግ')}
                         <input
                           type="text"
-                          placeholder="e.g. Clinical Psychologist, Family Therapist, Counselor"
+                          placeholder="e.g. Counselor, Clinical Psychologist, Family Therapist"
                           value={form.title}
                           onChange={e => update('title', e.target.value)}
                           maxLength={100}
@@ -373,7 +399,7 @@ export default function RegisterPage() {
                       </label>
 
                       <label>
-                        {t('License / Accreditation Reference Number (optional)', 'የሙያ ፈቃድ ቁጥር (አማራጭ)')}
+                        {t('Professional registration / reference (optional)', 'የሙያ ምዝገባ ወይም ማመሳከሪያ (አማራጭ)')}
                         <input
                           type="text"
                           placeholder="e.g. ET-MOH-PSY-2024-8841"
@@ -404,6 +430,12 @@ export default function RegisterPage() {
                             );
                           })}
                         </div>
+                      </div>
+
+                      <div className="practice-upload-section">
+                        <h3>{t('Documents for your application', 'የማመልከቻ ሰነዶች')}</h3>
+                        <p className="muted">{t('A qualification document and CV are required so the team can review your background. Each document must be smaller than 5 MB.', 'ብቃትዎን ለመገምገም የትምህርት ማስረጃና CV ያስፈልጋሉ። እያንዳንዱ ከ5 ሜባ ያነሰ ይሁን።')}</p>
+                        <PracticeApplicationFiles files={applicationFiles} kinds={['education','cv']} onChange={setApplicationFile} />
                       </div>
                     </motion.div>
                   )}
@@ -497,10 +529,10 @@ export default function RegisterPage() {
                       transition={{ duration: 0.2 }}
                     >
                       <h2 style={{ fontSize: '24px', marginBottom: '6px' }}>
-                        {t('4. Review & Activate Your Practice', '4. ማረጋገጫና ምዝገባ')}
+                        {t('4. Review & Submit Application', '4. ማመልከቻ ማረጋገጥና መላክ')}
                       </h2>
                       <p className="muted" style={{ margin: '0 0 20px', fontSize: '13px' }}>
-                        {t('Confirm your practice profile before activating your workspace.', 'የሙያ መገለጫዎን አረጋግጠው ይመዝገቡ።')}
+                        {t('Check your details, required files and fee agreement before submitting your application for review.', 'ለግምገማ ከመላክዎ በፊት መረጃዎን፣ ሰነዶችዎንና የክፍያ ስምምነቱን ያረጋግጡ።')}
                       </p>
 
                       <div className="registration-review-summary">
@@ -514,7 +546,7 @@ export default function RegisterPage() {
                           <strong>{t('Email & Phone:', 'ኢሜይልና ስልክ:')}</strong> {form.email} · {form.phone}
                         </div>
                         <div>
-                          <strong>{t('License #:', 'ፈቃድ ቁጥር:')}</strong> {form.license}
+                          <strong>{t('Professional reference (optional):', 'ማመሳከሪያ (አማራጭ):')}</strong> {form.license || t('Not provided', 'አልቀረበም')}
                         </div>
                         <div>
                           <strong>{t('Languages:', 'ቋንቋዎች:')}</strong> {form.languages.join(', ')}
@@ -525,26 +557,32 @@ export default function RegisterPage() {
                         <div>
                           <strong>{t('Session Rates:', 'ዋጋ:')}</strong> Online: {form.onlinePrice} ETB · In-Person: {form.inpersonPrice} ETB
                         </div>
+                        <div className="practice-fee-summary">
+                          <strong>{t(`One-time Addis Psychology appointment fee: ${APPOINTMENT_FEE_PERCENT}%`, `የAddis Psychology አንድ ጊዜ የቀጠሮ ክፍያ: ${APPOINTMENT_FEE_PERCENT}%`)}</strong>
+                          <span>{t(`Online: ${Math.round(Number(form.onlinePrice || 0) * APPOINTMENT_FEE_PERCENT / 100)} ETB per appointment · In-person: ${Math.round(Number(form.inpersonPrice || 0) * APPOINTMENT_FEE_PERCENT / 100)} ETB per appointment.`, `ኦንላይን: ${Math.round(Number(form.onlinePrice || 0) * APPOINTMENT_FEE_PERCENT / 100)} ብር በቀጠሮ · በአካል: ${Math.round(Number(form.inpersonPrice || 0) * APPOINTMENT_FEE_PERCENT / 100)} ብር በቀጠሮ።`)}</span>
+                          <small>{t('This is charged once for every booked appointment, separately for online and in-person appointments, based on the price you set.', 'ይህ እርስዎ ባስቀመጡት ዋጋ መሠረት ለእያንዳንዱ የተያዘ ቀጠሮ አንድ ጊዜ ይከፈላል፤ ኦንላይንና በአካል ቀጠሮዎች በተለያየ ሁኔታ ይሰላል።')}</small>
+                        </div>
+                        <div><strong>{t('Required files:', 'የሚያስፈልጉ ሰነዶች:')}</strong> {practiceFileKinds.map(kind => applicationFiles[kind]?.name || practiceFileKinds.indexOf(kind) + 1).join(' · ')}</div>
                         <div style={{ marginTop: '10px', fontStyle: 'italic', color: 'var(--muted-text)' }}>
                           &ldquo;{form.bio}&rdquo;
                         </div>
                       </div>
 
                       <div style={{ margin: '24px 0 16px' }}>
-                        <label className="checkbox-label" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                        <label className="practice-agreement" htmlFor="practice-agreement">
                           <input
+                            id="practice-agreement"
                             type="checkbox"
                             checked={agree}
+                            required
                             onChange={e => setAgree(e.target.checked)}
-                            style={{ marginTop: '3px' }}
                           />
-                          <span style={{ fontSize: '13px', lineHeight: '1.4' }}>
-                            {t(
-                              'I certify that I am a licensed mental health professional. I consent to storing my application securely for review and understand that approval is required before my practice is listed.',
-                              'የተፈቀደልኝ የሥነ-አእምሮ ባለሙያ መሆኔን አረጋግጣለሁ። ምስጢራዊነትንና የሥነ-ምግባር ደንቦችን ለማክበር እስማማለሁ።'
-                            )}
+                          <span>
+                            <strong>{t('I agree to work ethically and within my competence.', 'በሙያዊ ሥነ-ምግባርና በብቃቴ ወሰን ውስጥ ለመሥራት እስማማለሁ።')}</strong>
+                            <small>{t('I will respect confidentiality and professional boundaries, protect client safety, describe my qualifications honestly, and refer clients when their needs are outside my competence. I understand that Addis Psychology must review and approve my application before listing my practice.', 'ሚስጥራዊነትንና ሙያዊ ድንበሮችን አከብራለሁ፣ የደንበኞችን ደህንነት እጠብቃለሁ፣ ብቃቴን በትክክል እገልጻለሁ፣ ከብቃቴ በላይ ሲሆንም ወደ ሌላ ባለሙያ እመራለሁ። መገለጫዬ ከመታየቱ በፊት Addis Psychology ማመልከቻዬን መገምገምና ማጽደቅ እንዳለበት ተረድቻለሁ።')}</small>
                           </span>
                         </label>
+                        <p className="practice-consent-fee">{t(`I also understand the ${APPOINTMENT_FEE_PERCENT}% appointment fee described above, recorded under application terms version ${PRACTICE_AGREEMENT_VERSION}.`, `ከላይ የተገለጸውን ${APPOINTMENT_FEE_PERCENT}% የቀጠሮ ክፍያ ተረድቻለሁ፤ የማመልከቻ ውሉ ${PRACTICE_AGREEMENT_VERSION} ስሪት እንደሆነ ተመዝግቧል።`)}</p>
                       </div>
                     </motion.div>
                   )}

@@ -46,6 +46,14 @@ interface LivePractice {
     email?: string;
     phone?: string;
     license?: string;
+    submitted_at?: string;
+    agreement_version?: string;
+    appointment_fee_percent?: number;
+    submitted_profile?: {
+      name?:string;title?:string;bio?:string;specialties?:string[];languages?:string[];
+      priceOnline?:number;priceInPerson?:number;
+    };
+    documents?: Record<string,{path?:string;name?:string;contentType?:string;size?:number}>;
   } | null;
 }
 
@@ -81,6 +89,9 @@ export default function AdminPortal() {
   const [bankReferences,setBankReferences]=useState<Record<string,string>>({});
   const [adminNotice, setAdminNotice] = useState('');
   const [busyAction, setBusyAction] = useState(false);
+  const [applicationReview,setApplicationReview]=useState<LivePractice|null>(null);
+  const [applicationFileLinks,setApplicationFileLinks]=useState<Record<string,string>>({});
+  const [applicationFileBusy,setApplicationFileBusy]=useState('');
 
   // Default passphrase for demonstration. Set NEXT_PUBLIC_ADMIN_PASSPHRASE env var in production.
   const [auth, setAuth] = useState(false);
@@ -144,6 +155,16 @@ export default function AdminPortal() {
     } finally {
       setBusyAction(false);
     }
+  }
+  async function prepareApplicationFile(path:string,kind:string) {
+    setApplicationFileBusy(kind);setAdminNotice('');
+    try {
+      const response=await adminRequest({},passphrase,`/api/practice-application?file=${encodeURIComponent(path)}`);
+      const result=await response.json();
+      if(!response.ok||typeof result.url!=='string')throw new Error(result.error||'This document could not be opened.');
+      setApplicationFileLinks(current=>({...current,[kind]:result.url}));
+    }catch(error){setAdminNotice(error instanceof Error?error.message:'Could not open this application file.');}
+    finally{setApplicationFileBusy('');}
   }
   async function updateAppointment(id: string, patch: Partial<Appointment>) {
     setBusyAction(true); setAdminNotice('');
@@ -632,6 +653,12 @@ export default function AdminPortal() {
                                     {t('Unapprove / Hide', 'ሰርዝ')}
                                   </button>
                                 )}
+                                {p.application && <button onClick={()=>{
+                                  const full=livePractices.find(item=>item.id===p.id);
+                                  if(full){setApplicationReview(full);setApplicationFileLinks({});}
+                                }} style={{fontSize:'11px',padding:'6px 10px'}}>
+                                  Review full application ↗
+                                </button>}
                                 <Link
                                   href={`/portal?therapist=${p.id}`}
                                   style={{ fontSize: '11px', fontWeight: 700 }}
@@ -1209,7 +1236,28 @@ export default function AdminPortal() {
           )}
         </main>
       </div>
-      {receiptUrl && <Modal title="Payment screenshot" close={() => setReceiptUrl('')}><p>Match the amount, recipient and transaction with your bank records before approving.</p><Image src={receiptUrl} alt="Submitted payment receipt" width={900} height={1200} unoptimized style={{width:'100%',height:'auto'}} /><a href={receiptUrl} target="_blank" rel="noopener noreferrer">Open full-size screenshot</a></Modal>}<Footer />
+      {receiptUrl && <Modal title="Payment screenshot" close={() => setReceiptUrl('')}><p>Match the amount, recipient and transaction with your bank records before approving.</p><Image src={receiptUrl} alt="Submitted payment receipt" width={900} height={1200} unoptimized style={{width:'100%',height:'auto'}} /><a href={receiptUrl} target="_blank" rel="noopener noreferrer">Open full-size screenshot</a></Modal>}
+      {applicationReview?.application && <Modal fullPage title="Practitioner application" close={()=>{setApplicationReview(null);setApplicationFileLinks({});}}>
+        {(()=>{
+          const application=applicationReview.application!;
+          const profile=application.submitted_profile||applicationReview.profile;
+          const documents=application.documents||{};
+          const fee=application.appointment_fee_percent??50;
+          return <div className="admin-application-review">
+            <section className="admin-application-identity">
+              <Photo id={applicationReview.id} name={profile.name||applicationReview.profile.name} src={applicationReview.settings.photo} large />
+              <div><span className="eyebrow">{applicationReview.approved?'Approved practitioner':'Pending application'}</span><h2>{profile.name||applicationReview.profile.name}</h2><p>{profile.title||applicationReview.profile.title}</p><p>{application.email} · {application.phone}</p>{application.submitted_at&&<small>Submitted {new Date(application.submitted_at).toLocaleString('en-GB')}</small>}</div>
+            </section>
+            <section className="admin-application-section"><h3>Practice profile</h3><p className="admin-application-bio">{profile.bio||'No biography provided.'}</p><p><strong>Areas:</strong> {profile.specialties?.join(' · ')||'—'}</p><p><strong>Languages:</strong> {profile.languages?.join(' · ')||'—'}</p><p><strong>Session prices:</strong> Online {profile.priceOnline??applicationReview.settings.online} ETB · In-person {profile.priceInPerson??applicationReview.settings.inperson} ETB</p><p><strong>Optional professional reference:</strong> {application.license||'Not provided'}</p></section>
+            <section className="admin-application-section"><h3>Submitted documents</h3>{(['education','cv'] as const).map(kind=>{
+              const document=documents[kind];
+              return <div className="admin-application-file" key={kind}><div><strong>{kind==='education'?'Educational credential':'CV'}</strong><span>{document?.name||'Not attached'}{document?.size?` · ${(document.size/1024/1024).toFixed(2)} MB`:''}</span></div>{document?.path&&(applicationFileLinks[kind]?<a href={applicationFileLinks[kind]} target="_blank" rel="noopener noreferrer">Open securely ↗</a>:<button disabled={applicationFileBusy===kind} onClick={()=>void prepareApplicationFile(document.path!,kind)}>{applicationFileBusy===kind?'Preparing…':'Prepare secure preview'}</button>)}</div>;
+            })}</section>
+            <section className="admin-application-fee"><h3>Ethics and appointment fee acknowledgement</h3><p>Agreement version: <strong>{application.agreement_version||'Legacy application'}</strong></p><p>One-time Addis Psychology fee: <strong>{fee}% of the applicant’s set price for each online or in-person appointment.</strong></p><p>The applicant agrees to work within their competence, protect confidentiality and client safety, respect professional boundaries, describe qualifications accurately, and refer when a client needs care outside their competence.</p></section>
+          </div>;
+        })()}
+      </Modal>}
+      <Footer />
     </>
   );
 }

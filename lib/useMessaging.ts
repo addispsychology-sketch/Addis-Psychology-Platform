@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSupabase } from './supabase';
+import { authenticatedFetch, getSupabase } from './supabase';
+import type { PracticeFileKind, PracticeFiles } from './practice-application';
 import { uploadVoice } from './voice';
 import { usePageVisible } from './usePageVisible';
 import { subscribePrivate } from './realtime-lifecycle';
@@ -13,6 +14,8 @@ const directoryPerson = (p: DirectoryRow): Therapist => ({ ...p.profile, id: p.i
 type MessageRow = { id: string; conversation_id: string; sender_id: string; text: string | null; audio_url: string | null; duration_seconds: number; created_at: string; edited_at: string | null };
 const messageColumns = 'id,conversation_id,sender_id,text,audio_url,duration_seconds,created_at,edited_at';
 const conversationColumns = 'id,client_id,therapist_id';
+const practiceFileKinds: readonly PracticeFileKind[] = ['photo','education','cv'];
+const practiceAgreementVersion = '2026-12-13';
 const mappedMessage = (m: MessageRow, c: Conversation): Message => ({ id: m.id, conversationId: c.id, therapist: c.therapist_id, from: m.sender_id === c.client_id ? 'client' : 'therapist', text: m.text || undefined, audio: m.audio_url || undefined, durationSeconds: m.duration_seconds, at: m.created_at, editedAt: m.edited_at });
 export function useMessaging() {
   const visible = usePageVisible();
@@ -33,6 +36,10 @@ export function useMessaging() {
   const directoryRequest = useRef<{ userId: string | null; task: Promise<void> } | null>(null);
   const threadSnapshot = useRef<Conversation[]>([]);
   const activitySent = useRef<{ userId: string; at: number } | null>(null);
+  const applicationUpload = useRef<{
+    userId:string;files:PracticeFiles;bucket:string;batch:string;
+    uploads:{kind:PracticeFileKind;path:string;token:string;ready?:boolean}[];
+  }|null>(null);
   const refreshPeople = useCallback(async () => {
     if (directoryRequest.current?.userId === userId) return directoryRequest.current.task;
     const task = (async () => {
@@ -204,16 +211,39 @@ export function useMessaging() {
       return {ok:true};
     }catch(error){return {ok:false,error:error instanceof Error?error.message:'Could not save your edit.'};}
   }
-  async function register(r: Registration) {
-    if (!userId) throw new Error('Sign in from Account before registering.');
-    const profile: Omit<Therapist, 'id'> = { name: r.name, title: r.title, bio: r.bio, specialties: r.specialties || [], education: [], yearsExperience: 0, languages: r.languages, approaches: [], priceOnline: r.onlinePrice || 0, priceInPerson: r.inpersonPrice || 0, rating: 0, reviewCount: 0, availability: '', imageColor: 'from-amber-200 to-yellow-400', gender: 'Unspecified', badge: 'Pending approval' };
-    const db = getSupabase()!;
-    const application = await db.from('practice_applications').upsert({ user_id: userId, email: r.email, phone: r.phone, license: r.license });
-    if (application.error) throw new Error(application.error.message);
-    const { data, error } = await db.from('practitioners').insert({ user_id: userId, profile, settings: { online: r.onlinePrice || 0, inperson: r.inpersonPrice || 0, discount: 0, presence: 'offline', days: [1,2,3,4,5], start: '09:00', end: '17:00', chatDays: [1,2,3,4,5], chatStart: '09:00', chatEnd: '17:00', photo: r.photo } }).select('id').single();
-    if (error) throw new Error(error.message);
+  async function register(profile: Registration, files: PracticeFiles, accepted: boolean): Promise<{id:number;photo:string}> {
+    const db=getSupabase();
+    if (!db || !userId) throw new Error('Sign in from Account before registering.');
+    const send=(input:Record<string,unknown>)=>authenticatedFetch('/api/practice-application',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),
+    });
+    let upload=applicationUpload.current;
+    if(!upload||upload.userId!==userId||practiceFileKinds.some(kind=>files[kind]!==upload?.files[kind])){
+      const descriptors=Object.fromEntries(practiceFileKinds.map(kind=>{
+        const {name,type,size}=files[kind];
+        return [kind,{name,type,size}];
+      }));
+      const prepared=await send({action:'prepare',files:descriptors});
+      upload={...prepared,userId,files} as NonNullable<typeof upload>;
+      applicationUpload.current=upload;
+    }
+    const bucket=db.storage.from(upload.bucket);
+    const results=await Promise.allSettled(upload.uploads.map(async item=>{
+      if (item.ready) return;
+      const file=files[item.kind];
+      const {error}=await bucket.uploadToSignedUrl(item.path,item.token,file,{contentType:file.type});
+      // If a successful upload response was lost, the server still verifies the existing object.
+      if(error && (!('statusCode' in error)||String(error.statusCode)!=='409')) throw new Error('Could not upload an application file.');
+      item.ready=true;
+    }));
+    if(results.some(result=>result.status==='rejected')) throw new Error('An upload did not finish. Check your connection and submit again.');
+    const {id,photo}=await send({
+      action:'submit',batch:upload.batch,profile,accepted,agreementVersion:practiceAgreementVersion,
+      files:Object.fromEntries(upload.uploads.map(item=>[item.kind,{name:files[item.kind].name,path:item.path}])),
+    });
+    applicationUpload.current=null;
     await refreshPeople();
-    return data.id as number;
+    return {id:id as number,photo:String(photo)};
   }
   async function updateSettings(id: number, settings: Settings) {
       const db = getSupabase();

@@ -131,7 +131,7 @@ type API = {
   updateAppointment: (id: string, patch: Partial<Appointment>) => Promise<{ok:boolean;error?:string}>;
   refreshAppointments: () => Promise<void>;
   save: (id: number) => void;
-  register: (r: Registration) => Promise<number>;
+  register: (r: Registration, files: import('@/lib/practice-application').PracticeFiles, accepted: boolean) => Promise<{id:number;photo:string}>;
   deleteTherapist: (id: number) => void;
   clear: () => void;
 };
