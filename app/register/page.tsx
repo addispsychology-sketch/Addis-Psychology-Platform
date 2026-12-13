@@ -29,6 +29,9 @@ const LANGUAGE_OPTIONS: [string, string][] = [
   ['Somali', 'ሶማሊኛ'],
 ];
 
+const telegramBot = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME;
+const botChatUrl = telegramBot && /^[a-zA-Z0-9_]+$/.test(telegramBot) ? `https://t.me/${telegramBot}?start=practice` : null;
+
 export default function RegisterPage() {
   const { t, register, state } = usePlatform();
 
@@ -364,7 +367,10 @@ export default function RegisterPage() {
                       <p className="muted" style={{ margin: '8px 0 0', fontSize: '12px', lineHeight: 1.6 }}>
                         {t('Telegram ID sign-in is supported; Gmail and phone are not required. ', 'በቴሌግራም መለያ መግባት ይቻላል፤ Gmail እና ስልክ አያስፈልጉም። ')}
                         <Link href="/account" style={{ color: 'var(--accent)', fontWeight: 700 }}>{t('Sign in or create an account with Telegram.', 'በቴሌግራም ይግቡ ወይም መለያ ይፍጠሩ።')}</Link>{' '}
-                        {t('Email and phone on this form are optional. Start a chat with the Addis Psychology bot so we can send your application confirmation there.', 'በዚህ ቅጽ ውስጥ ኢሜይልና ስልክ አማራጭ ናቸው። የማመልከቻ ማረጋገጫዎን እዚያ እንድንልክልዎ ከAddis Psychology ቦት ጋር ውይይት ይጀምሩ።')}
+                        {t('Email and phone on this form are optional. ', 'በዚህ ቅጽ ውስጥ ኢሜይልና ስልክ አማራጭ ናቸው። ')}
+                        {botChatUrl ? <a href={botChatUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 700 }}>
+                          {t('Start the Telegram bot to receive your confirmation.', 'ማረጋገጫዎን ለመቀበል የቴሌግራም ቦቱን ያስጀምሩ።')}
+                        </a> : t('Start the Addis Psychology bot to receive your confirmation.', 'ማረጋገጫዎን ለመቀበል የAddis Psychology ቦቱን ያስጀምሩ።')}
                       </p>
 
                       <div style={{ marginTop: '16px' }}>

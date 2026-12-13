@@ -417,12 +417,12 @@ export function renderPracticeApplicationEmail({ recipientName, applicationUrl }
       eyebrow: 'PRACTICE APPLICATION / RECEIVED',
       title: 'Your application is in.',
       subtitle: `Hello ${recipientName}, we have received your therapist application.`,
-      bodyHtml: '<p class="body-copy">Our team will review the profile and documents you submitted. We will send you another update when the review status changes.</p><p class="body-copy">You can return to your therapist portal at any time to continue managing your practice.</p>',
+      bodyHtml: '<p class="body-copy">Our team will review the profile and documents you submitted. You can check your application status in the therapist portal.</p>',
       ctaText: 'Open therapist portal',
       ctaUrl: applicationUrl,
       footerNote: 'This message confirms receipt only. It is not an approval notice.',
     }),
-    text: `Addis Psychology\n\nYour therapist application is in.\n\nHello ${recipientName}, we have received your therapist application. Our team will review the profile and documents you submitted and send an update when the review status changes.\n\nOpen your therapist portal: ${applicationUrl}\n\nThis confirms receipt only. It is not an approval notice.`,
+    text: `Addis Psychology\n\nYour therapist application is in.\n\nHello ${recipientName}, we have received your therapist application. Our team will review the profile and documents you submitted.\n\nCheck your application status: ${applicationUrl}`,
   };
 }
 export function renderPasswordResetTemplate(resetUrl = '{{ .ConfirmationURL }}'): string {

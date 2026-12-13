@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     if (request.headers.get('origin') !== new URL(request.url).origin) throw new Error('Please sign in from the Addis website.');
     const input = await request.json();
     const userId = input.link === true ? (await authorize(request)).user.id : undefined;
-    let identity: { id: number; name: string };
+    let identity: { id: number; name: string; allowsWriteToPm?: boolean };
     if (typeof input.initData === 'string') {
       // A signed launch may last a full workday when the caller already has a
       // valid Addis session. New anonymous sessions require a recent launch.
@@ -34,11 +34,11 @@ export async function POST(request: NextRequest) {
     } else throw new Error('Invalid Telegram sign-in.');
     const result = await telegramSession(identity, userId, input.create === true);
     if (input.browserLoginId) await approveBrowserLogin(input.browserLoginId, identity.id);
-    if (input.browserLoginId || typeof input.initData === 'string') {
-      // The mini app or website handoff runs in the bot's private chat, where
-      // Telegram's private chat ID is the member's Telegram ID.
-      const {error:chatError}=await serviceDb().from('telegram_accounts').update({chat_id:identity.id}).eq('telegram_id',identity.id);
-      if(chatError) throw new Error('Telegram sign-in completed, but notification setup could not finish. Please try again.');
+    if (identity.allowsWriteToPm) {
+      // This permission comes from Telegram's verified launch data.
+      const {error}=await serviceDb().from('telegram_accounts').update({chat_id:identity.id})
+        .eq('telegram_id',identity.id).is('chat_id',null);
+      if(error) console.warn('Could not save Telegram notification access.');
     }
     const response = NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
     response.cookies.delete('telegram_nonce');

@@ -42,8 +42,8 @@ export default function PracticeApplicationFiles({ files, onChange, onPhotoPrevi
       <span className="practice-file-heading"><strong>{practiceFileLabels[kind]}</strong><span className="practice-file-required">Required</span></span>
       {kind === 'photo' && previews[kind] ? <img className="practice-file-preview" src={previews[kind]} alt="Selected profile photo preview" /> : <span className="practice-file-mark" aria-hidden="true">{kind === 'photo' ? '◎' : kind === 'education' ? '▤' : '▧'}</span>}
       <span className="practice-file-name">{files[kind]?.name || (kind === 'photo' ? 'Choose your professional headshot' : kind === 'education' ? 'Upload your degree or education certificate' : 'Upload your curriculum vitae')}</span>
-      <span className="practice-file-help">{kind === 'photo' ? 'Any dimensions · JPG, PNG or WebP · under 5 MB' : 'PDF, JPG, PNG or WebP · under 5 MB'}</span>
-      {kind === 'photo' && <span className="practice-file-help">Choose a recent, clear, professional photo with your face easy to recognize. Any photo shape or size is accepted.</span>}
+      <span className="practice-file-help">{kind === 'photo' ? 'JPG, PNG or WebP · under 5 MB' : 'PDF, JPG, PNG or WebP · under 5 MB'}</span>
+      {kind === 'photo' && <span className="practice-file-help">Choose a recent, clear, professional photo with your face easy to recognize. Portrait and landscape photos are welcome.</span>}
       <input aria-label={`${practiceFileLabels[kind]} (required)`} type="file" required accept={kind === 'photo' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png,image/webp'} onChange={event => void select(kind, event.currentTarget.files?.[0])} />
       {errors[kind] && <span className="practice-file-error" role="alert">{errors[kind]}</span>}
     </label>)}

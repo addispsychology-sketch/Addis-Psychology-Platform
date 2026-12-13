@@ -17,12 +17,12 @@ export async function deliverNotifications() {
   for (let offset = 0; offset < (jobs || []).length; offset += 10) {
     await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; admin_email:string|null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number; dedupe_key:string }) => {
       try {
-        const applicationJob=job.kind==='application'||job.dedupe_key.startsWith('application:');
+        const applicationJob=job.kind==='application';
         let skip=false;
-        if(job.recipient) {
+        if(job.recipient && !applicationJob) {
           const {data:prefs,error:prefsError}=await db.from('account_preferences').select('*').eq('user_id',job.recipient).maybeSingle();
           if(prefsError) throw new Error('Preferences unavailable');
-          skip=!applicationJob&&(job.channel==='telegram'?prefs?.telegram_notifications===false:prefs?.email_notifications===false);
+          skip=job.channel==='telegram'?prefs?.telegram_notifications===false:prefs?.email_notifications===false;
         }
         if(job.kind==='message' && job.recipient && job.conversation_id) {
           const [activity,read,recent]=await Promise.all([
@@ -55,8 +55,8 @@ export async function deliverNotifications() {
           if(chatId) {
             const escape=(value:string)=>value.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!));
             const titles:Record<string,string>={message:'💬 New private message',admin_booking:'📅 New booking request',admin_payment:'🧾 Payment screenshot received',payment:'✓ Package payment update',reminder:'📅 Your session reminder',appointment:'📅 Appointment update',application:'✅ Therapist application received'};
-            const body=job.kind==='message'?'A confidential message is waiting in your workspace. Open your conversation to read or listen.':applicationJob?'We have received your therapist application. Our team will review your profile and documents and send you an update when the review status changes.':summary;
-            const title=applicationJob?'✅ Therapist application received':titles[job.kind]||'Platform update';
+            const body=job.kind==='message'?'A confidential message is waiting in your workspace. Open your conversation to read or listen.':summary;
+            const title=titles[job.kind]||'Platform update';
             const label=job.admin_chat_id?'Open admin review':job.kind==='message'?'Open private conversation':job.kind==='payment'?'View my wallet':applicationJob?'View application status':'View appointment';
             const receiptId=job.kind==='admin_payment'&&job.admin_chat_id
               ? /^admin_payment:([a-f0-9-]{36}):pending:\d+$/.exec(job.dedupe_key)?.[1] : undefined;

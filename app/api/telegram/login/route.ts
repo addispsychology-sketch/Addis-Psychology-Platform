@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       const secret = request.cookies.get(loginCookieName(id))?.value;
       if (!secret) throw new Error('This sign-in request has expired. Please start again.');
       const db = serviceDb();
-      const { data: pending, error } = await db.from('telegram_browser_logins').select('telegram_id,link_user_id')
+      const { data: pending, error } = await db.from('telegram_browser_logins').select('telegram_id,link_user_id,started_by_telegram_id')
         .eq('id', id).eq('secret_hash', loginSecretHash(secret)).is('consumed_at', null).gt('expires_at', new Date().toISOString()).maybeSingle();
       if (error || !pending) throw new Error('This sign-in request has expired. Please start again.');
       if (!pending.telegram_id) return NextResponse.json({ pending: true }, { headers: noStore });
@@ -29,10 +29,11 @@ export async function POST(request: NextRequest) {
         .eq('id', id).eq('secret_hash', loginSecretHash(secret)).is('consumed_at', null).gt('expires_at', new Date().toISOString()).select('id').maybeSingle();
       if (consumeError || !consumed) throw new Error('This sign-in request was already used.');
       const result = await telegramSession({ id: Number(pending.telegram_id), name: 'Telegram member' }, pending.link_user_id || undefined, true);
-      // Website sign-in starts with /start login_UUID inside a verified private
-      // bot chat. In Telegram private chats the chat ID is the member's ID.
-      const {error:chatError}=await db.from('telegram_accounts').update({chat_id:Number(pending.telegram_id)}).eq('telegram_id',Number(pending.telegram_id));
-      if(chatError) throw new Error('Telegram sign-in completed, but notification setup could not finish. Please try again.');
+      if (pending.started_by_telegram_id && Number(pending.started_by_telegram_id) === Number(pending.telegram_id)) {
+        const {error}=await db.from('telegram_accounts').update({chat_id:Number(pending.telegram_id)})
+          .eq('telegram_id',Number(pending.telegram_id)).is('chat_id',null);
+        if(error) console.warn('Could not save the Telegram sign-in chat.');
+      }
       const response = NextResponse.json(result, { headers: noStore });
       response.cookies.set(loginCookieName(id), '', { maxAge: 0, path: '/api/telegram/login' });
       return response;

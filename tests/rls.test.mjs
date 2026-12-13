@@ -47,6 +47,27 @@ test('migration enforces participant access, sender identity, and approval privi
     await db.exec("update public.auth_attempt_windows set started_at = now() - interval '16 minutes'");
     assert.equal((await db.query("select public.claim_phone_login(repeat('a',64),8) as allowed")).rows[0].allowed, true);
     await db.exec('reset role');
+    const applicant = '00000000-0000-4000-8000-000000000099';
+    await db.exec('begin');
+    await db.query('insert into auth.users(id) values ($1)', [applicant]);
+    await db.exec('set local role service_role');
+    const submitApplication = () => db.query(
+      `select public.submit_practice_application(
+        $1, '', '', '{"name":"Test practitioner"}'::jsonb, '{}'::jsonb,
+        '{"cv":{"name":"CV.pdf"}}'::jsonb, '2026-12-13', 'Optional reference', true, false
+      ) as id`,
+      [applicant],
+    );
+    const firstSubmission = await submitApplication();
+    assert.deepEqual((await submitApplication()).rows, firstSubmission.rows);
+    const confirmation = await db.query('select kind, channel from public.notification_jobs where recipient=$1', [applicant]);
+    assert.deepEqual(confirmation.rows, [{kind:'application', channel:'telegram'}]);
+    const application = await db.query(
+      'select email, phone, license, appointment_fee_percent from public.practice_applications where user_id=$1',
+      [applicant],
+    );
+    assert.deepEqual(application.rows, [{email:'', phone:'', license:'Optional reference', appointment_fee_percent:50}]);
+    await db.exec('rollback');
     const privileges = await db.query("select has_function_privilege('anon', 'private.is_participant(uuid)', 'execute') as anonymous_access");
     assert.equal(privileges.rows[0].anonymous_access, false);
     const policyTests = readFileSync(new URL('../supabase/tests/rls.sql', import.meta.url), 'utf8');

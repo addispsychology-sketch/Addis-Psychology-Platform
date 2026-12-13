@@ -1246,10 +1246,11 @@ export default function AdminPortal() {
           const profile=application.submitted_profile||applicationReview.profile;
           const documents=application.documents||{};
           const fee=application.appointment_fee_percent??50;
+          const contacts=[application.email,application.phone,application.telegram_id ? `Telegram ID ${application.telegram_id}` : null].filter(Boolean);
           return <div className="admin-application-review">
             <section className="admin-application-identity">
               <Photo id={applicationReview.id} name={profile.name||applicationReview.profile.name} src={applicationReview.settings.photo} large />
-              <div><span className="eyebrow">{applicationReview.approved?'Approved practitioner':'Pending application'}</span><h2>{profile.name||applicationReview.profile.name}</h2><p>{profile.title||applicationReview.profile.title}</p><p>{application.email} · {application.phone}</p>{application.submitted_at&&<small>Submitted {new Date(application.submitted_at).toLocaleString('en-GB')}</small>}</div>
+              <div><span className="eyebrow">{applicationReview.approved?'Approved practitioner':'Pending application'}</span><h2>{profile.name||applicationReview.profile.name}</h2><p>{profile.title||applicationReview.profile.title}</p>{contacts.length>0&&<p>{contacts.join(' · ')}</p>}{application.submitted_at&&<small>Submitted {new Date(application.submitted_at).toLocaleString('en-GB',{timeZone:'Africa/Addis_Ababa'})} (Addis time)</small>}</div>
             </section>
             <section className="admin-application-section"><h3>Practice profile</h3><p className="admin-application-bio">{profile.bio||'No biography provided.'}</p><p><strong>Areas:</strong> {profile.specialties?.join(' · ')||'—'}</p><p><strong>Languages:</strong> {profile.languages?.join(' · ')||'—'}</p><p><strong>Session prices:</strong> Online {profile.priceOnline??applicationReview.settings.online} ETB · In-person {profile.priceInPerson??applicationReview.settings.inperson} ETB</p><p><strong>Optional professional reference:</strong> {application.license||'Not provided'}</p></section>
             <section className="admin-application-section"><h3>Submitted documents</h3>{(['education','cv'] as const).map(kind=>{

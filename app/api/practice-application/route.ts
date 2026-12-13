@@ -64,22 +64,19 @@ export async function POST(request: Request) {
     const form=input.profile||{};
     const name=text(form.name), title=text(form.title), email=text(form.email), rawPhone=text(form.phone);
     const phone=rawPhone?normalizePhone(rawPhone):'';
+    const professionalReference=text(form.license);
     const bio=text(form.bio), specialties=values(form.specialties), languages=values(form.languages);
     const priceOnline=Number(form.onlinePrice), priceInPerson=Number(form.inpersonPrice);
     if(!name||name.length>100||!title||title.length>100||(email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254))||
-      bio.length<30||bio.length>1000||!languages.length||!specialties.length||
+      professionalReference.length>100||bio.length<30||bio.length>1000||!languages.length||!specialties.length||
       [priceOnline,priceInPerson].some(price=>!Number.isSafeInteger(price)||price<200||price>20000)) {
       throw new Error('Check your contact details, qualifications, bio and session rates.');
     }
-    const [identityResult, telegramResult] = await Promise.all([
-      db.auth.admin.getUserById(user.id),
-      db.from('telegram_accounts').select('chat_id').eq('user_id',user.id).maybeSingle(),
-    ]);
-    if(identityResult.error||telegramResult.error) throw new Error('We could not confirm where to send your application confirmation. Please try again.');
-    const verifiedEmail=identityResult.data.user?.email_confirmed_at&&identityResult.data.user.email&&!identityResult.data.user.email.endsWith('@telegram.addis.invalid')
-      ? identityResult.data.user.email : null;
-    const telegramChatId=telegramResult.data?.chat_id;
-    if(!verifiedEmail&&!telegramChatId) throw new Error('To receive your application confirmation, start a chat with the Addis Psychology Telegram bot or sign in with a verified email account.');
+    const {data:telegramAccount,error:telegramError}=await db.from('telegram_accounts').select('chat_id').eq('user_id',user.id).maybeSingle();
+    if(telegramError) throw new Error('We could not check your confirmation destination. Please try again.');
+    const confirmByEmail=Boolean(user.email_confirmed_at && user.email && !user.email.endsWith('@telegram.addis.invalid'));
+    const confirmByTelegram=Boolean(telegramAccount?.chat_id);
+    if(!confirmByEmail&&!confirmByTelegram) throw new Error('Start a chat with the Addis Psychology Telegram bot or sign in with a verified email to receive your application confirmation.');
     const files=Object.fromEntries(await Promise.all(practiceFileKinds.map(async (kind: PracticeFileKind)=>[
       kind, await verifyPracticeFile(db,user.id,input.batch,kind,input.files?.[kind]),
     ]))) as Record<PracticeFileKind,PracticeFileRecord>;
@@ -90,6 +87,7 @@ export async function POST(request: Request) {
     };
     const {data,error}=await db.rpc('submit_practice_application',{
       applicant:user.id,contact_email:email,contact_phone:phone,listing:profile,files,accepted_version:PRACTICE_AGREEMENT_VERSION,
+      professional_reference:professionalReference,confirm_by_telegram:confirmByTelegram,confirm_by_email:confirmByEmail,
       initial_settings:{online:priceOnline,inperson:priceInPerson,photo,discount:0,presence:'offline',days:[1,2,3,4,5],
         start:'09:00',end:'17:00',chatDays:[1,2,3,4,5],chatStart:'09:00',chatEnd:'17:00'},
     });
@@ -97,16 +95,6 @@ export async function POST(request: Request) {
       if (error?.message === 'A practice application already exists for this account.') throw new Error(error.message);
       throw new Error('Could not save your application. Try again.');
     }
-    const notificationJobs=[
-      ...(telegramChatId?[{recipient:user.id,channel:'telegram',kind:'application',path:'/portal',summary:'Your therapist application has been received. Our team will review your profile and documents, and notify you when there is an update.',dedupe_key:`application:${user.id}:telegram`}]:[]),
-      ...(verifiedEmail?[{recipient:user.id,channel:'email',kind:'application',path:'/portal',summary:'Your therapist application has been received. Our team will review your profile and documents, and notify you when there is an update.',dedupe_key:`application:${user.id}:email`}]:[]),
-    ];
-    const {error:notificationError}=await db.from('notification_jobs').upsert(notificationJobs,{onConflict:'dedupe_key',ignoreDuplicates:true});
-    if(notificationError?.code==='23514'&&/notification_jobs_kind_check/i.test(notificationError.message)) {
-      const compatibleJobs=notificationJobs.map(job=>({...job,kind:'appointment'}));
-      const {error:fallbackError}=await db.from('notification_jobs').upsert(compatibleJobs,{onConflict:'dedupe_key',ignoreDuplicates:true});
-      if(fallbackError) throw new Error('Your application was saved, but its confirmation could not be queued. Please submit again to retry.');
-    } else if(notificationError) throw new Error('Your application was saved, but its confirmation could not be queued. Please submit again to retry.');
     after(()=>deliverNotifications().then(()=>{}).catch(()=>{}));
     return Response.json({id:data,photo},{headers:{'Cache-Control':'no-store'}});
   } catch(error){return apiError(error);}

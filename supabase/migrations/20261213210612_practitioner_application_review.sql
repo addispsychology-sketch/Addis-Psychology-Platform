@@ -12,10 +12,20 @@ alter table public.practice_applications
 revoke insert, update on public.practice_applications from authenticated;
 revoke insert (user_id, profile, settings) on public.practitioners from authenticated;
 grant select, insert, update on public.practice_applications to service_role;
+grant select, insert, update on public.practitioners to service_role;
+grant usage on sequence public.practitioners_id_seq to service_role;
+
+alter table public.notification_jobs drop constraint notification_jobs_kind_check;
+alter table public.notification_jobs add constraint notification_jobs_kind_check
+ check (kind in ('message','appointment','reminder','payment','admin_booking','admin_payment','application'));
+
+alter table public.telegram_browser_logins
+ add column started_by_telegram_id bigint check (started_by_telegram_id > 0);
 
 create function public.submit_practice_application(
  applicant uuid, contact_email text, contact_phone text, listing jsonb,
- initial_settings jsonb, files jsonb, accepted_version text
+ initial_settings jsonb, files jsonb, accepted_version text,
+ professional_reference text, confirm_by_telegram boolean, confirm_by_email boolean
 ) returns bigint
 language plpgsql security invoker set search_path = ''
 as $$
@@ -32,6 +42,7 @@ begin
     and current_application.submitted_profile = listing
     and current_application.email = contact_email
     and current_application.phone = contact_phone
+    and current_application.license = professional_reference
     and current_application.agreement_version = accepted_version
     and current_application.appointment_fee_percent = 50 then
   return current_practice.id;
@@ -52,13 +63,23 @@ begin
  insert into public.practice_applications(
   user_id, email, phone, license, submitted_profile, documents,
   submitted_at, agreement_version, appointment_fee_percent
- ) values (applicant, contact_email, contact_phone, '', listing, files, now(), accepted_version, 50)
+ ) values (applicant, contact_email, contact_phone, professional_reference, listing, files, now(), accepted_version, 50)
  on conflict (user_id) do update set
-  email = excluded.email, phone = excluded.phone, submitted_profile = excluded.submitted_profile,
+  email = excluded.email, phone = excluded.phone, license = excluded.license,
+  submitted_profile = excluded.submitted_profile,
   documents = excluded.documents, submitted_at = excluded.submitted_at,
   agreement_version = excluded.agreement_version, appointment_fee_percent = excluded.appointment_fee_percent;
+
+ insert into public.notification_jobs (recipient, channel, kind, path, summary, dedupe_key)
+ select applicant, destination.channel, 'application', '/portal',
+  'We received your therapist application. Our team will review your profile and documents. You can check your status in the therapist portal.',
+  'application:' || applicant::text || ':' || destination.channel
+ from (values ('telegram', confirm_by_telegram), ('email', confirm_by_email)) as destination(channel, enabled)
+ where destination.enabled
+ on conflict (dedupe_key) do nothing;
+
  return current_practice.id;
 end;
 $$;
-revoke all on function public.submit_practice_application(uuid,text,text,jsonb,jsonb,jsonb,text) from public, anon, authenticated;
-grant execute on function public.submit_practice_application(uuid,text,text,jsonb,jsonb,jsonb,text) to service_role;
+revoke all on function public.submit_practice_application(uuid,text,text,jsonb,jsonb,jsonb,text,text,boolean,boolean) from public, anon, authenticated;
+grant execute on function public.submit_practice_application(uuid,text,text,jsonb,jsonb,jsonb,text,text,boolean,boolean) to service_role;

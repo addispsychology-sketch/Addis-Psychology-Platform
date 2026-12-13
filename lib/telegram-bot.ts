@@ -79,6 +79,11 @@ export async function handleBotUpdate(update: BotUpdate) {
   if ((command === '/start' || command === '/help') && !callback) {
     const login = text.match(/^\/start(?:@\w+)? login_([a-f0-9-]{36})$/i)?.[1];
     if (login) {
+      if (!account) {
+        const {error}=await db.from('telegram_browser_logins').update({started_by_telegram_id:actor})
+          .eq('id',login).is('started_by_telegram_id',null).gt('expires_at',new Date().toISOString());
+        if(error) throw new Error('Could not connect the private Telegram chat.');
+      }
       await say(chat, 'Sign in to Addis Psychology\n\nOpen the button below to approve the sign-in you started on our website. Only approve it if you started this request. Then return to your browser.', { inline_keyboard: [[privateAppButton('Approve website sign-in', '/account?telegramLogin=' + login)]] });
       return;
     }

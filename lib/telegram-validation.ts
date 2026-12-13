@@ -18,5 +18,9 @@ export function verifyMiniApp(data: string, token: string, now = Date.now(), max
   if (!equalSecret(hash, expected) || !Number.isSafeInteger(authDate) || authDate <= 0 || age < -30 || age > maxAge) throw new Error('Telegram sign-in expired. Close and reopen the mini app from the bot.');
   const user = JSON.parse(params.get('user') || '{}');
   if (!Number.isSafeInteger(user.id) || user.id <= 0 || user.is_bot) throw new Error('Invalid Telegram account.');
-  return { id: user.id as number, name: String(user.first_name || 'Telegram member').slice(0, 100) };
+  return {
+    id: user.id as number,
+    name: String(user.first_name || 'Telegram member').slice(0, 100),
+    ...(user.allows_write_to_pm === true ? {allowsWriteToPm:true} : {}),
+  };
 }
