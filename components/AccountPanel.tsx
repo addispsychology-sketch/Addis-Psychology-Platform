@@ -32,6 +32,7 @@ export default function AccountPanel() {
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState<number | null>(null);
   const [telegramUrl, setTelegramUrl] = useState('');
+  const [offerTelegramAccount,setOfferTelegramAccount]=useState(false);
   const [prefs, setPrefs] = useState({ telegram_notifications: true, email_notifications: true });
   const [profileReady, setProfileReady] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -226,9 +227,16 @@ export default function AccountPanel() {
     });
   }
 
-  async function connectTelegram() {
+  async function connectTelegram(create=false) {
     await perform(async () => {
-      await telegramSignIn(!!userId);
+      const result=await telegramSignIn(!!userId,create);
+      if(result.needsAccount){
+        setOfferTelegramAccount(true);
+        setNotice('This Telegram profile isn’t linked to Addis yet. Create an account here, or sign in with email to connect an existing account.');
+        return;
+      }
+      if(!result.session&&!result.linked)throw new Error('Telegram sign-in did not finish. Try again or use email below.');
+      setOfferTelegramAccount(false);
       setRevision(n => n + 1);
       setNotice(userId ? 'Telegram connected. Open the bot and press Start to receive notifications.' : 'Welcome. Your Telegram account is ready.');
       if (!userId && destination) router.replace(destination);
@@ -320,6 +328,8 @@ export default function AccountPanel() {
                   <MessageCircle size={18} /> Continue with Telegram <ArrowRight size={16} />
                 </button>
                 <p className="account-small">Already have an Addis account? Sign in below first, then connect Telegram.</p>
+                {offerTelegramAccount&&<button type="button" className="solid" disabled={busy} onClick={()=>void connectTelegram(true)}>Create account with Telegram</button>}
+                <p className="account-small">If Telegram can’t find your account, you can create one with your email here.</p>
                 <div className="account-divider"><span>or use your {method}</span></div>
               </>
             )}
@@ -335,7 +345,7 @@ export default function AccountPanel() {
             {mode === 'verify-code' ? (
               <form onSubmit={e => { e.preventDefault(); void verifyOtpCode(); }}>
                 <p style={{ fontSize: '14px', lineHeight: 1.6, margin: '0 0 16px', color: 'var(--muted-text)' }}>
-                  We sent a verification code to <strong>{email}</strong>. Enter it below to activate your account.
+                  We sent a verification code to <strong>{email}</strong>. Check Spam or Junk if it’s missing from your inbox.
                 </p>
                 {notice && (
                   <div style={{

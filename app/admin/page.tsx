@@ -2,7 +2,7 @@
 
 import { getSupabase } from '@/lib/supabase';
 import type { Appointment } from '@/components/Platform';
-import { useState } from 'react';
+import { useCallback,useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePlatform, statusLabel } from '@/components/Platform';
@@ -13,8 +13,9 @@ import WorkspaceBanner from '@/components/WorkspaceBanner';
 import '@/components/workspaces.css';
 import AdminBroadcast from '@/components/AdminBroadcast';
 import {AdminAssessments} from '@/components/AssessmentManagement';
+import AdminFinance from '@/components/AdminFinance';
 
-type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'broadcast' | 'settings' | 'assessments';
+type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'finance' | 'broadcast' | 'settings' | 'assessments';
 
 interface AdminUser {
   id: string;
@@ -54,6 +55,7 @@ interface LivePayment {
   kind: string;
   principal_cents: number;
   fee_cents?: number;
+  debt_component_cents?: number;
   method: string;
   reference: string;
   proof_path?: string;
@@ -76,16 +78,17 @@ export default function AdminPortal() {
   const [paymentSearch, setPaymentSearch] = useState('');
   const [receiptUrl, setReceiptUrl] = useState('');
   const [verifiedPayments, setVerifiedPayments] = useState<Record<string, boolean>>({});
+  const [bankReferences,setBankReferences]=useState<Record<string,string>>({});
   const [adminNotice, setAdminNotice] = useState('');
   const [busyAction, setBusyAction] = useState(false);
 
   // Default passphrase for demonstration. Set NEXT_PUBLIC_ADMIN_PASSPHRASE env var in production.
   const [auth, setAuth] = useState(false);
   const [bookings, setBookings] = useState<Appointment[]>([]);
-  async function adminRequest(init: RequestInit = {}, secret = passphrase, path = '/api/admin') {
+  const adminRequest=useCallback(async (init: RequestInit = {}, secret = passphrase, path = '/api/admin') => {
     const token = (await getSupabase()?.auth.getSession())?.data.session?.access_token;
     return fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(secret ? { 'x-admin-passphrase': secret } : {}), ...init.headers } });
-  }
+  },[passphrase]);
   function readBookings(rows: Record<string, unknown>[]) {
     return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:Number(a.duration_minutes||60), status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as Appointment; });
   }
@@ -106,12 +109,13 @@ export default function AdminPortal() {
     }
   }
   async function handleReviewPayment(id: string, approve: boolean) {
+    if(!approve&&!window.confirm('Reject this receipt? Unused provisional credits will be removed. Any credits already used become an outstanding balance, and sending messages pauses until that balance is repaid.'))return;
     setBusyAction(true);
     setAdminNotice('');
     try {
       const response = await adminRequest({
         method: 'POST',
-        body: JSON.stringify({ action: 'payment', id, verified: verifiedPayments[id] === true, approve })
+        body: JSON.stringify({ action: 'payment', id, verified: verifiedPayments[id] === true, approve, reference:bankReferences[id] })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Failed to review payment.');
@@ -253,7 +257,7 @@ export default function AdminPortal() {
   const totalBookings = bookings.length;
   const todayBookings = bookings.filter(a => a.date === today && a.status !== 'cancelled').length;
   const approvedPayments=livePayments.filter(p=>p.status==='approved');
-  const totalRevenue = approvedPayments.reduce((n,p)=>n+(p.principal_cents+(p.fee_cents||0))/100,0);
+  const totalRevenue = approvedPayments.reduce((n,p)=>n+(p.principal_cents+(p.fee_cents||0)+(p.debt_component_cents||0))/100,0);
   const pendingAppts = bookings.filter(a => a.status === 'pending');
   const allMessages = messages;
   const pendingPracticesCount = livePractices.filter(p => !p.approved).length;
@@ -267,6 +271,7 @@ export default function AdminPortal() {
     ['bookings', t('Bookings', 'ቀጠሮዎች'), pendingAppts.length],
     ['messages', t('Messages', 'መልዕክቶች'), allMessages.length],
     ['packages', t('Package sales', 'ጥቅሎች'), pendingPaymentsCount || undefined],
+    ['finance', t('Platform wallet', 'የመድረኩ ቦርሳ')],
     ['broadcast', t('Channel Broadcast', 'Channel Broadcast')],
     ['assessments',t('Assessment library','የግምገማ ቤተ-መጻሕፍት')],
     ['settings', t('Settings', 'ቅንብሮች')],
@@ -279,6 +284,7 @@ export default function AdminPortal() {
     bookings: '📅',
     messages: '💬',
     packages: '🛍️',
+    finance: '💳',
     broadcast: '📢',
     assessments:'📋',
     settings: '⚙️',
@@ -967,7 +973,7 @@ export default function AdminPortal() {
                       )}
                     </h2>
                     <p className="muted" style={{ margin: '4px 0 0', fontSize: '13px' }}>
-                      {t('Open the payment screenshot and match the recipient, amount and transaction to your bank records before approving. Approval adds credits immediately.', 'የTelebirr ወይም CBE ዋቢ ቁጥር ካረጋገጡ በኋላ ያጽድቁ ወይም ይሰርዙ። ሲፈቀድ ወዲያው ለደንበኛ ክሬዲት ይደርሳል።')}
+                      Match the receipt to a received transfer before approving. Clients can use provisional credits while you review. Verified repayments restore access.
                     </p>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -1018,7 +1024,7 @@ export default function AdminPortal() {
                         </thead>
                         <tbody>
                           {filtered.map(p => {
-                            const totalCents = p.principal_cents + (p.fee_cents || 0);
+                            const totalCents = p.principal_cents + (p.fee_cents || 0) + (p.debt_component_cents || 0);
                             const userEmail = liveUsers.find(u => u.id === p.user_id)?.email || p.user_id.slice(0, 12) + '…';
                             return (
                               <tr key={p.id} style={{ background: p.status === 'pending' ? 'var(--accent-soft, #fffdf2)' : undefined }}>
@@ -1029,13 +1035,14 @@ export default function AdminPortal() {
                                   <span style={{ fontSize: '12px', fontFamily: 'Space Mono, monospace' }}>{userEmail}</span>
                                 </td>
                                 <td data-label={t('Package', 'ጥቅል')} style={{ textTransform: 'capitalize', fontWeight: 700 }}>
-                                  {p.kind === 'comprehensive' ? '⭐ Comprehensive Care' : p.kind}
+                                  {p.kind === 'comprehensive' ? '⭐ Comprehensive Care' : p.kind==='debt'?'Balance repayment':p.kind}
                                 </td>
                                 <td data-label={t('Amount', 'ዋጋ')}>
                                   <strong>{money(totalCents / 100)}</strong>
                                   <br />
                                   <span style={{ fontSize: '11px', color: 'var(--muted-text)' }}>
                                     {money(p.principal_cents / 100)} + {money((p.fee_cents || 0) / 100)} fee
+                                    {!!p.debt_component_cents&&<> + {money(p.debt_component_cents/100)} balance due</>}
                                   </span>
                                 </td>
                                 <td data-label={t('Method · Reference', 'ዘዴ · ዋቢ')}>
@@ -1056,9 +1063,10 @@ export default function AdminPortal() {
                                   {p.status === 'pending' ? (
                                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                                       <label><input type="checkbox" checked={!!verifiedPayments[p.id]} onChange={e => setVerifiedPayments(current => ({ ...current, [p.id]: e.target.checked }))} /> Receipt matches the amount, recipient and transaction in my bank records</label>
+                                      <label>Bank transaction reference <input value={bankReferences[p.id]||''} maxLength={100} onChange={e=>setBankReferences(current=>({...current,[p.id]:e.target.value}))} /></label>
                                       <button
                                         className="solid"
-                                        disabled={busyAction || !verifiedPayments[p.id]}
+                                        disabled={busyAction || !verifiedPayments[p.id] || (bankReferences[p.id]||'').trim().length<5}
                                         onClick={() => void handleReviewPayment(p.id, true)}
                                         style={{ fontSize: '11px', padding: '6px 12px', background: '#2e7d32', borderColor: '#2e7d32' }}
                                       >
@@ -1141,6 +1149,7 @@ export default function AdminPortal() {
           )}
 
           {/* ══ SETTINGS ══════════════════════════════════════════ */}
+          {tab === 'finance' && <AdminFinance adminRequest={adminRequest} />}
           {tab === 'broadcast' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <h1>{t('Channel Broadcast', 'Channel Broadcast')}</h1>
@@ -1189,7 +1198,7 @@ export default function AdminPortal() {
                   <div style={{ marginBottom: '8px' }}>📱 <strong>Telebirr:</strong> 0990171738</div>
                   <div style={{ marginBottom: '8px' }}>🏦 <strong>Commercial Bank of Ethiopia (CBE):</strong> 1000605180519</div>
                   <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '2px solid var(--rule-soft)' }}>
-                    <strong>Platform Service Fee:</strong> 5% applied to appointments and text/voice packages
+                    <strong>Package service fee:</strong> 5% on messaging packages. Therapists receive 75% of verified text and voice usage.
                   </div>
                   <div style={{ marginTop: '8px', color: 'var(--muted-text)', fontSize: '12px' }}>
                     24-hour turnaround commitment on verified client refund requests.

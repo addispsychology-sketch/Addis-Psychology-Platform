@@ -969,6 +969,25 @@ body.reference-platform .booking-fullscreen .modal-body{max-width:1100px;margin:
 body.reference-platform .booking-fullscreen .quick-book-modal-form{max-width:none!important}
 .booking-week{margin:30px 0}.booking-week-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.booking-week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.booking-week-days button{display:flex;flex-direction:column;align-items:center;gap:10px;border-radius:22px;padding:18px 5px}.booking-week-days strong{font-size:26px}.booking-week-days span{font-size:9px}.booking-week-days button:disabled{opacity:.3}.quick-slot-btn{display:flex;flex-direction:column;gap:5px;border-radius:22px!important;padding:16px!important}.quick-slot-btn small{font-size:10px}.booking-week-days button[aria-pressed=true]{background:#a9fb60!important;color:#26343d!important}
 @media(max-width:600px){.booking-week-days{gap:4px}.booking-week-days button{padding:12px 2px;border-radius:15px}.booking-week-days strong{font-size:20px}.booking-week-days span{display:none}.booking-week-controls{font-size:10px}.booking-week-controls button{font-size:10px;padding:9px}}
+.booking-week-controls strong { text-align:center; font-size:clamp(12px,2vw,16px); }
+.booking-week-controls button { flex:none; width:44px; min-height:44px; padding:0; border-radius:50%; font-size:17px; }
+.booking-week-days,.session-planner .planner-days { gap:clamp(5px,1vw,12px); grid-template-columns:repeat(7,minmax(40px,1fr)); overflow-x:auto; padding:3px 3px 8px; }
+.booking-week-days button,.session-planner .planner-days button { gap:7px; min-height:80px; white-space:nowrap; }
+.booking-week-days button small,.session-planner .planner-days button small { font-size:clamp(10px,1.2vw,13px); color:inherit; }
+.booking-week-days .booking-availability-dot { display:block; width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.75; }
+.booking-week-days button:disabled .booking-availability-dot { visibility:hidden; }
+.booking-week-days button:disabled,.session-planner .planner-days button:disabled { opacity:.55; }
+.booking-week-days button:focus-visible { outline:2px solid var(--ref-turquoise); outline-offset:1px; }
+.wallet-debt { border-color:#cc9b6e !important; margin-bottom:18px; }
+.wallet-debt > strong { font-size:clamp(26px,5vw,38px); }
+.wallet-debt .earnings-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.checkout-confirmation { font-size:13px; line-height:1.65; }
+@media(max-width:600px) {
+ .booking-week-days button,.session-planner .planner-days button { min-height:68px; border-radius:12px; padding:9px 0; }
+ .session-planner .planner-days button span { display:none; }
+ .care-modern .payment-checkout form > button.solid { width:100%; min-height:48px; }
+ .care-modern .checkout-dropzone { min-height:100px; }
+}
 body.reference-platform.theme-white dialog.booking-fullscreen,body.reference-platform.theme-white .booking-fullscreen .modal-heading{background:#f3f7ed!important;color:#2c4b35}
 
 body.reference-platform .packages-modern .package-option{column-gap:26px!important}body.reference-platform .packages-modern .package-copy{min-width:0;padding-left:12px}body.reference-platform .packages-modern .package-symbol{align-self:start;flex-shrink:0}body.reference-platform .live-consultation-package{margin:26px 0;padding:32px;border-radius:30px;border:1px solid #a9fb6044;background:linear-gradient(130deg,#00ebd715,#a9fb6012)}body.reference-platform .live-consultation-package h2{font-size:clamp(25px,4vw,40px);margin:15px 0}body.reference-platform .live-consultation-package p{line-height:1.8}

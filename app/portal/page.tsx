@@ -24,8 +24,9 @@ import MessageStamp from '@/components/MessageStamp';
 import {MessageText} from '@/components/MessageFormatting';
 import {useReadReceipt,wasMessageRead} from '@/lib/useReadReceipt';
 import {messageClock,chatClock} from '@/lib/chat-time';
-import {MessageCircle,CalendarDays,LayoutDashboard,SlidersHorizontal,UserRound,ClipboardList,Search,Mic,Send} from 'lucide-react';
+import {MessageCircle,CalendarDays,LayoutDashboard,SlidersHorizontal,UserRound,ClipboardList,Search,Mic,Send,WalletCards} from 'lucide-react';
 import {AssessmentConversation,TherapistAssessments} from '@/components/AssessmentManagement';
+import TherapistWallet,{ConversationEarnings} from '@/components/TherapistWallet';
 
 const CLINICAL_TEMPLATES = [
   {
@@ -54,7 +55,7 @@ function TherapistPortalInner() {
   const initialTherapist = Number(searchParams.get('therapist') || (people[0] ? people[0].id : 1));
 
   const id = ownTherapistId || initialTherapist;
-  const [tab, setTab] = useState<'overview' | 'chat' | 'calendar' | 'rates' | 'profile' | 'assessments'>(linkedConversation || searchParams.get('tab') === 'chat' ? 'chat' : 'overview');
+  const [tab, setTab] = useState<'overview' | 'chat' | 'calendar' | 'rates' | 'profile' | 'assessments' | 'wallet'>(linkedConversation || searchParams.get('tab') === 'chat' ? 'chat' : searchParams.get('tab')==='wallet'?'wallet':'overview');
   const [showChatInfo, setShowChatInfo] = useState(false);
   const [clientSearch,setClientSearch]=useState(''),[unreadOnly,setUnreadOnly]=useState(false),[mobileInbox,setMobileInbox]=useState(true);
   const [replyText, setReplyText] = useState('');
@@ -194,6 +195,7 @@ function TherapistPortalInner() {
     ['chat', '💬', t('Conversations', 'ውይይቶች'), conversations.reduce((n,c)=>n+unreadConversation(c.id),0)],
     ['calendar', '📅', t('Calendar & Bookings', 'የቀጠሮ ሰሌዳ'), pendingAppointments.length],
     ['rates', '⚙️', t('Rates & Schedule', 'ዋጋና የሥራ ሰዓት')],
+    ['wallet', '💳', t('Earnings & Wallet','ገቢና ቦርሳ')],
     ['assessments','📋',t('Assessments','ግምገማዎች')],
     ['profile', '👤', t('Profile & Bio', 'መገለጫና ፎቶ')],
   ];
@@ -354,7 +356,7 @@ function TherapistPortalInner() {
               onClick={() => setTab(key)}
               className="portal-tab-btn"
             >
-              <span>{key==='overview'?<LayoutDashboard size={18}/>:key==='chat'?<MessageCircle size={18}/>:key==='calendar'?<CalendarDays size={18}/>:key==='rates'?<SlidersHorizontal size={18}/>:key==='profile'?<UserRound size={18}/>:<ClipboardList size={18}/>}</span>
+              <span>{key==='overview'?<LayoutDashboard size={18}/>:key==='chat'?<MessageCircle size={18}/>:key==='calendar'?<CalendarDays size={18}/>:key==='rates'?<SlidersHorizontal size={18}/>:key==='profile'?<UserRound size={18}/>:key==='wallet'?<WalletCards size={18}/>:<ClipboardList size={18}/>}</span>
               <strong>{label}</strong>
               {badgeCount !== undefined && badgeCount > 0 && (
                 <span className="portal-tab-badge">{badgeCount}</span>
@@ -554,6 +556,7 @@ function TherapistPortalInner() {
 
               {/* Right Column: Live Conversation Thread & Practitioner Composer */}
               <div className="therapist-chat-main">
+                {roomVisible&&selectedClient&&<ConversationEarnings key={selectedClient.id} conversation={selectedClient.id} latest={thread.findLast(m=>m.from==='client')?.id}/>}
                 <div className="therapist-message-stream"><AssessmentConversation conversationId={activeConversation||undefined} canAssign/>
                   {!thread.length ? (
                     <div className="empty-chat-desk">
@@ -653,6 +656,7 @@ function TherapistPortalInner() {
         )}
 
         {/* ══ TAB 4: RATES & WORKING HOURS ════════════════════════ */}
+        {tab === 'wallet' && <TherapistWallet canCashOut={!person.badge} />}
         {tab === 'rates' && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
             <PortalSettings key={`rates-${id}`} id={id} />

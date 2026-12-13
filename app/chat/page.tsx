@@ -83,6 +83,7 @@ function TrueFullscreenChat() {
     ensureConversation,
     lang,
     settings,
+    wallet,
     theme,
     setTheme,
   } = usePlatform();
@@ -148,7 +149,8 @@ function TrueFullscreenChat() {
   const recordedChunks = useRef<BlobPart[]>([]);
 
   const activePerson = people.find(p => p.id === selectedId);
-  const credits = balance(selectedId);
+  const chatDebt=Number(wallet?.wallets[0]?.debt_cents||0);
+  const credits = chatDebt ? {texts:0,voiceSeconds:0} : balance(selectedId);
   const thread = messages.filter(m => m.therapist === selectedId);
   const hasCredits = !!userId && credits.texts + credits.voiceSeconds > 0;
   const lastMessageId = thread.at(-1)?.id;
@@ -937,7 +939,11 @@ function TrueFullscreenChat() {
           </div>
 
           <footer className="native-composer-dock">
-            {userId&&(balanceVisible||isLowCredits)&&<div className="native-composer-balance-bar" aria-live="polite">
+            {chatDebt>0&&<div className="native-composer-balance-bar" role="status">
+              <span>Messaging paused · {moneyCents(chatDebt)} due</span>
+              <Link className="balance-topup-btn" href="/wallet">Repay balance</Link>
+            </div>}
+            {userId&&!chatDebt&&(balanceVisible||isLowCredits)&&<div className="native-composer-balance-bar" aria-live="polite">
               <span className="balance-tokens">
                 <MessageSquare size={13} /> <strong>{credits.texts}</strong> {t('texts', 'ጽሑፎች')} <span>·</span>{' '}
                 <Mic size={13} /> <strong>{(credits.voiceSeconds / 60).toFixed(1)}</strong>{' '}
@@ -1104,13 +1110,13 @@ function TrueFullscreenChat() {
               <PaymentCheckout
                 kind={modalBundle}
                 returnPath={`/chat?therapist=${selectedId}`}
-                onSuccess={() => {
+                onContinue={() => {setQuickPackageModal(false); composerRef.current?.focus();}}
+                onSuccess={(activated) => {
                   setErrorMessage('');
                   setPurchaseNotice(
-                    t(
-                      'Transfer submitted! Credits arrive after verification.',
-                      'የክፍያ ማረጋገጫ ተልኳል። ከተረጋገጠ በኋላ ክሬዲት ይጨመራል።'
-                    )
+                    activated
+                      ? t('Credits added. You can send a message now.', 'ክሬዲት ተጨምሯል። አሁን መልዕክት መላክ ይችላሉ።')
+                      : t('Receipt received. Messaging reopens after repayment is verified.', 'ደረሰኝ ደርሷል። ክፍያው ሲረጋገጥ ቻት ይከፈታል።')
                   );
                 }}
               />

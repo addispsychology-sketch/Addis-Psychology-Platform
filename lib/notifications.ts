@@ -3,6 +3,8 @@ import nodemailer from 'nodemailer';
 import { serviceDb, siteUrl } from '@/lib/server-services';
 import { privateAppButton, telegram } from '@/lib/telegram-server';
 import { renderAppointmentEmail, renderNewMessageEmail } from '@/lib/email-templates';
+import { PROOF_BUCKET } from '@/lib/payment-proof';
+import { moneyCents } from '@/lib/payment-policy';
 
 export async function deliverNotifications() {
   const db = serviceDb();
@@ -13,7 +15,7 @@ export async function deliverNotifications() {
   const smtp = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.SMTP_FROM ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_PORT === '465', requireTLS: process.env.SMTP_PORT !== '465', auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }, connectionTimeout: 10000, socketTimeout: 10000 }) : null;
 
   for (let offset = 0; offset < (jobs || []).length; offset += 10) {
-    await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; admin_email:string|null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number }) => {
+    await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; admin_email:string|null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number; dedupe_key:string }) => {
       try {
         let skip=false;
         if(job.recipient) {
@@ -54,7 +56,28 @@ export async function deliverNotifications() {
             const titles:Record<string,string>={message:'💬 New private message',admin_booking:'📅 New booking request',admin_payment:'🧾 Payment screenshot received',payment:'✓ Package payment update',reminder:'📅 Your session reminder',appointment:'📅 Appointment update'};
             const body=job.kind==='message'?'A confidential message is waiting in your workspace. Open your conversation to read or listen.':summary;
             const label=job.admin_chat_id?'Open admin review':job.kind==='message'?'Open private conversation':job.kind==='payment'?'View my wallet':'View appointment';
-            await telegram('sendMessage',{chat_id:chatId,parse_mode:'HTML',text:`<b>ADDIS PSYCHOLOGY</b>\n\n<b>${titles[job.kind]||'Platform update'}</b>\n\n${escape(body)}`,reply_markup:{inline_keyboard:[[privateAppButton(label,job.path)]]}});
+            const receiptId=job.kind==='admin_payment'&&job.admin_chat_id
+              ? /^admin_payment:([a-f0-9-]{36}):pending:\d+$/.exec(job.dedupe_key)?.[1] : undefined;
+            const markup={inline_keyboard:[[privateAppButton(label,job.path)]]};
+            if(receiptId) {
+              const {data:payment,error}=await db.from('payment_requests').select('proof_path,kind,method,principal_cents,fee_cents,debt_component_cents').eq('id',receiptId).single();
+              if(error) throw new Error('Receipt lookup failed');
+              if(payment.proof_path) {
+                const {data:file,error:downloadError}=await db.storage.from(PROOF_BUCKET).download(payment.proof_path);
+                if(downloadError||!file) throw new Error('Receipt attachment unavailable');
+                const extension=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+                const form=new FormData();
+                form.set('chat_id', String(chatId));
+                form.set('document', file, `addis-receipt-${receiptId.slice(0,8)}.${extension}`);
+                form.set('caption', `Receipt for review · ${payment.kind==='debt'?'Balance repayment':payment.kind}\n${payment.method.toUpperCase()} · ${moneyCents(Number(payment.principal_cents)+Number(payment.fee_cents)+Number(payment.debt_component_cents||0))}`);
+                form.set('reply_markup',JSON.stringify(markup));
+                await telegram('sendDocument',form);
+              } else {
+                await telegram('sendMessage',{chat_id:chatId,text:body,reply_markup:markup});
+              }
+            } else {
+              await telegram('sendMessage',{chat_id:chatId,parse_mode:'HTML',text:`<b>ADDIS PSYCHOLOGY</b>\n\n<b>${titles[job.kind]||'Platform update'}</b>\n\n${escape(body)}`,reply_markup:markup});
+            }
           } else skip=true;
         }
 

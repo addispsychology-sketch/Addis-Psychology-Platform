@@ -42,13 +42,15 @@ export default function WalletPage() {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('telebirr');
   const [destination, setDestination] = useState('');
-  const [quickBuyKind, setQuickBuyKind] = useState<PackageKind | null>(null);
+  const [quickBuyKind, setQuickBuyKind] = useState<PackageKind | 'debt' | null>(null);
 
   const credits = balance(0);
   const legacyFunds = wallet?.wallets[0]?.available_cents || 0;
+  const debt = Number(wallet?.wallets[0]?.debt_cents||0);
   const payments = [...(wallet?.payment_requests || [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const pending = payments.filter(p => p.status === 'pending');
-  const refundableLots = (wallet?.credit_lots || []).filter(x => refundableCents(x) > 0);
+  const pendingIds=new Set(pending.map(payment=>payment.id));
+  const refundableLots = (wallet?.credit_lots || []).filter(x => !pendingIds.has(x.payment_id)&&refundableCents(x) > 0);
   const totalRefund = legacyFunds + refundableLots.reduce((sum, x) => sum + refundableCents(x), 0);
   const selectedLot = refundableLots.find(x => x.id === lot);
   const selectedRefund = selectedLot
@@ -80,6 +82,15 @@ export default function WalletPage() {
           </section>
         ) : (
           <>
+            {debt>0&&<section className="care-card wallet-debt" aria-labelledby="wallet-debt-heading">
+              <h2 id="wallet-debt-heading">Messaging paused</h2>
+              <strong>{moneyCents(-debt)}</strong>
+              <p>This is the value of messages used from a receipt we could not verify. You can repay just that amount, or include it with a new package. Messaging reopens when we confirm payment.</p>
+              <div className="earnings-actions">
+               <button className="solid" type="button" onClick={()=>setQuickBuyKind('debt')}>Repay {moneyCents(debt)}</button>
+               <Link href="/packages">Repay and add a package →</Link>
+              </div>
+            </section>}
             <section className="wallet-balance-card">
               <div className="wallet-card-header">
                 <span className="eyebrow">READY WHEN YOU ARE</span>
@@ -214,7 +225,7 @@ export default function WalletPage() {
                   </span>
                   <div>
                     <strong>
-                      {p.kind === 'wallet'
+                      {p.kind === 'debt' ? 'Chat balance repayment' : p.kind === 'wallet'
                         ? 'Previous therapy funds'
                         : p.kind === 'combined'
                         ? 'Text + voice package'
@@ -240,11 +251,12 @@ export default function WalletPage() {
                         Service value: {moneyCents(p.principal_cents)}
                         <br />
                         Service fee: {moneyCents(p.fee_cents)}
+                        {!!p.debt_component_cents&&<><br/>Balance repayment: {moneyCents(p.debt_component_cents)}</>}
                       </p>
                     </details>
                   </div>
                   <div className="receipt-end">
-                    <strong>{moneyCents(p.principal_cents + p.fee_cents)}</strong>
+                    <strong>{moneyCents(p.principal_cents + p.fee_cents + (p.debt_component_cents||0))}</strong>
                     <span className={`payment-status ${p.status}`}>
                       {p.status === 'pending' ? 'In review' : p.status}
                     </span>
@@ -388,11 +400,11 @@ export default function WalletPage() {
 
       {quickBuyKind && (
         <Modal
-          title="Quick package purchase"
+          title={quickBuyKind==='debt'?'Repay chat balance':'Quick package purchase'}
           close={() => setQuickBuyKind(null)}
         >
           <div className="care-modern wallet-modal-checkout">
-            <div className="wallet-modal-switcher" role="tablist" aria-label="Switch package">
+            {quickBuyKind!=='debt'&&<div className="wallet-modal-switcher" role="tablist" aria-label="Switch package">
               {QUICK_PACKAGES.map(({ kind, name }) => (
                 <button
                   key={kind}
@@ -404,7 +416,7 @@ export default function WalletPage() {
                   {name}
                 </button>
               ))}
-            </div>
+            </div>}
             <PaymentCheckout kind={quickBuyKind} returnPath="/wallet" />
           </div>
         </Modal>

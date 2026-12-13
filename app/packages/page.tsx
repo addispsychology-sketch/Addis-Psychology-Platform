@@ -156,8 +156,8 @@ function PackagesInner() {
             </button>
 
             <div className="packages-trust-row">
+              <span><Sparkles size={15} /> Start chatting while we verify your receipt</span>
               <span><ShieldCheck size={15} /> Credits never expire</span>
-              <span><Sparkles size={15} /> Replies don’t use your credits</span>
             </div>
 
             <details className="care-details">

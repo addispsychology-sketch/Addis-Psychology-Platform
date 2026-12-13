@@ -201,6 +201,74 @@ test('migration enforces participant access, sender identity, and approval privi
       update public.payment_requests set status='approved' where reference='qa-admin-delivery';
       do $test$ begin if (select count(*) from public.notification_jobs where admin_email='dawitaynalem92@gmail.com' and kind='admin_payment')<>2 then raise exception 'Missing approved-purchase email';end if;end $test$;
       rollback;`);
+    await db.exec(`begin;
+      insert into auth.users(id) values
+       ('00000000-0000-4000-8000-000000000071'),('00000000-0000-4000-8000-000000000072');
+      insert into public.practitioners(id,user_id,profile,approved) overriding system value values
+       (7,'00000000-0000-4000-8000-000000000072','{}',true);
+      insert into public.conversations(id,client_id,therapist_id) values
+       ('00000000-0000-4000-8000-000000000073','00000000-0000-4000-8000-000000000071',7);
+      insert into public.terms_acceptances(user_id,audience,version) values
+       ('00000000-0000-4000-8000-000000000071','client','2026-10-03.2');
+      insert into public.platform_config(key,value) values ('telegram_admin_ids','12345') on conflict(key) do update set value=excluded.value;
+      set local role service_role;
+      select public.submit_chat_payment('00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000074','combined','telebirr','example/receipt',repeat('a',64),0);
+      do $test$ begin
+       if not exists(select 1 from public.notification_jobs where channel='telegram' and dedupe_key='admin_payment:00000000-0000-4000-8000-000000000074:pending:12345') then
+        raise exception 'Receipt job missing'; end if;
+       begin
+        perform public.request_refund('00000000-0000-4000-8000-000000000071',
+          (select id from public.credit_lots where payment_id='00000000-0000-4000-8000-000000000074'),null,'telebirr','0900000001');
+        raise exception 'FAIL: provisional refund allowed';
+       exception when raise_exception then if sqlerrm like 'FAIL:%' then raise; end if; end;
+      end $test$;
+      reset role;
+      set local role authenticated;
+      select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+      insert into public.messages(conversation_id,sender_id,text)
+       select '00000000-0000-4000-8000-000000000073','00000000-0000-4000-8000-000000000071','Text fixture' from generate_series(1,100);
+      insert into public.messages(conversation_id,sender_id,audio_url,duration_seconds) values
+       ('00000000-0000-4000-8000-000000000073','00000000-0000-4000-8000-000000000071',
+        '/api/voice?key=00000000-0000-4000-8000-000000000073%2F00000000-0000-4000-8000-000000000071%2F00000000-0000-4000-8000-000000000075&storage=supabase',3600);
+      reset role;
+      set local role service_role;
+      do $test$ begin
+       if (public.therapist_wallet_snapshot(7)->>'pending')::bigint<>76500 or
+          (public.therapist_wallet_snapshot(7)->>'available')::bigint<>0 then raise exception 'Wrong provisional commission'; end if;
+      end $test$;
+      select public.review_chat_payment('00000000-0000-4000-8000-000000000074','00000000-0000-4000-8000-000000000072',false,null);
+      do $test$ begin
+       if not exists(select 1 from public.wallets where user_id='00000000-0000-4000-8000-000000000071' and debt_cents=102000) then raise exception 'Wrong balance due'; end if;
+      end $test$;
+      reset role;
+      set local role authenticated;
+      do $test$ begin
+       begin
+        insert into public.messages(conversation_id,sender_id,text) values ('00000000-0000-4000-8000-000000000073','00000000-0000-4000-8000-000000000071','Blocked');
+        raise exception 'FAIL: debt did not pause messages';
+       exception when raise_exception then if sqlerrm not like 'Messaging is paused%' then raise; end if; end;
+      end $test$;
+      reset role;
+      set local role service_role;
+      select public.submit_chat_payment('00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000076','text','telebirr','example/repayment',repeat('b',64),102000);
+      do $test$ begin
+       if exists(select 1 from public.credit_lots where payment_id='00000000-0000-4000-8000-000000000076') then raise exception 'Repayment was activated before approval'; end if;
+      end $test$;
+      select public.review_chat_payment('00000000-0000-4000-8000-000000000076','00000000-0000-4000-8000-000000000072',true,' verified-123 ');
+      do $test$ declare payout uuid; begin
+       if exists(select 1 from public.wallets where debt_cents>0) then raise exception 'Repayment failed'; end if;
+       if not exists(select 1 from public.credit_lots where payment_id='00000000-0000-4000-8000-000000000076' and texts=100) then raise exception 'Repayment package missing'; end if;
+       if (public.therapist_wallet_snapshot(7)->>'available')::bigint<>76500 then raise exception 'Wrong verified commission'; end if;
+       if (public.admin_chat_finances()->>'commission')::bigint<>25500 then raise exception 'Wrong platform commission'; end if;
+       if (public.admin_chat_finances()->>'collected')::bigint<>133500 then raise exception 'Wrong cash collected'; end if;
+       payout:=public.request_therapist_cashout(7,'telebirr','0900000001',76500);
+       if (public.therapist_wallet_snapshot(7)->>'available')::bigint<>0 then raise exception 'Cashout not reserved'; end if;
+       perform public.review_therapist_cashout(payout,'00000000-0000-4000-8000-000000000072',true,'cashout-test');
+       if (public.admin_chat_finances()->>'therapistOwed')::bigint<>0 then raise exception 'Cashout not deducted from payable total'; end if;
+      end $test$;
+      reset role;
+      set constraints all immediate;
+      rollback;`);
     const result = await db.query('select count(*)::int as count from public.messages');
     assert.equal(result.rows[0].count, 0, 'test fixtures must roll back');
   } finally { await db.close(); }

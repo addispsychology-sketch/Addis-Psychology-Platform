@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
+import ts from 'typescript';
 
 test('bot launch buttons preserve destinations and media-first drafts keep their attachment',async()=>{
  const pure=async name=>import('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL(`../lib/${name}.ts`,import.meta.url),'utf8'))));
@@ -52,4 +53,54 @@ test('bot launch buttons preserve destinations and media-first drafts keep their
   assert.equal(published.payload.chat_id,'-1001234567');
   assert.equal(published.payload.reply_markup.inline_keyboard[0][0].url,'https://t.me/test_bot?startapp=Lw');
  }finally{if(prior===undefined)delete process.env.TELEGRAM_ADMIN_IDS;else process.env.TELEGRAM_ADMIN_IDS=prior;}
+});
+
+test('payment attachment and booking notifications use the private admin chat',async()=>{
+ const id='c1a5dc78-789b-4c5e-9633-52f8c86346ca';
+ const deliveries=[];
+ const acknowledgements=[];
+ const jobs=[
+  {id:1,lease_token:'test',kind:'admin_payment',channel:'telegram',admin_chat_id:12345,
+   dedupe_key:'admin_payment:'+id+':pending:12345',path:'/admin',summary:'Receipt for review'},
+  {id:2,lease_token:'test',kind:'admin_booking',channel:'telegram',admin_chat_id:12345,
+   appointment_id:id,path:'/admin',summary:'Booking for review'},
+ ];
+ const db={
+  rpc:async()=>({data:jobs}),
+  storage:{from(bucket){assert.equal(bucket,'payment-proofs');return {download:async path=>{
+   assert.equal(path,'fixture/receipt');
+   return {data:new Blob([Uint8Array.from([137,80,78,71,13,10,26,10])],{type:'image/png'})};
+  }};}},
+  from(table){
+   const query={select(){return query;},eq(){return query;},async single(){
+    return {data:table==='appointments'?{starts_at:'2026-12-16T09:00:00Z'}:{
+     proof_path:'fixture/receipt',kind:'text',method:'cbe',principal_cents:30000,fee_cents:1500,debt_component_cents:120,
+    }};
+   },update(row){acknowledgements.push(row);return query;}};
+   return query;
+  },
+ };
+ const dependencies={
+  'server-only':{},nodemailer:{createTransport:()=>({})},
+  '@/lib/server-services':{serviceDb:()=>db,siteUrl:path=>'https://example.com'+path},
+  '@/lib/telegram-server':{privateAppButton:(text,path)=>({text,web_app:{url:'https://example.com'+path}}),
+   telegram:async(method,body)=>deliveries.push({method,body})},
+  '@/lib/email-templates':{},'@/lib/payment-proof':{PROOF_BUCKET:'payment-proofs'},
+  '@/lib/payment-policy':{moneyCents:cents=>cents+' santim'},
+ };
+ const source=ts.transpileModule(readFileSync(new URL('../lib/notifications.ts',import.meta.url),'utf8'),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true},
+ }).outputText;
+ const loaded={exports:{}};
+ new Function('require','module','exports',source)(name=>dependencies[name],loaded,loaded.exports);
+ assert.deepEqual(await loaded.exports.deliverNotifications(),{deliveredOrSkipped:2,failed:0});
+ const receipt=deliveries.find(call=>call.method==='sendDocument').body;
+ assert.equal(receipt.get('chat_id'),'12345');
+ assert.equal(receipt.get('document').type,'image/png');
+ assert.equal(receipt.get('document').size,8);
+ assert.match(receipt.get('caption'),/31620 santim/);
+ const booking=deliveries.find(call=>call.method==='sendMessage').body;
+ assert.equal(booking.chat_id,12345);
+ assert.match(booking.text,/Addis Ababa time/);
+ assert.equal(acknowledgements.filter(row=>row.delivered_at&&!row.last_error).length,2);
 });

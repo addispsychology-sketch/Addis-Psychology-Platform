@@ -2,7 +2,7 @@ import {after} from 'next/server';
 import {deliverNotifications} from '@/lib/notifications';
 import { authorize } from '@/lib/server-auth';
 import { serviceDb, apiError } from '@/lib/server-services';
-import { birrCents, PACKAGE_PRINCIPAL, serviceFee } from '@/lib/payment-policy';
+import { birrCents } from '@/lib/payment-policy';
 import { requireTerms } from '@/lib/require-terms';
 import { createHash, randomUUID } from 'node:crypto';
 import { MAX_PROOF_BYTES, PROOF_BUCKET, proofType } from '@/lib/payment-proof';
@@ -27,7 +27,9 @@ export async function POST(request: Request) {
    if(!['telebirr','cbe'].includes(input.method) || typeof input.destination!=='string' || !/^[0-9+ ()-]{7,30}$/.test(input.destination)) throw new Error('Enter the account or phone number to receive your refund.');
    const {error}=await db.rpc('request_refund',{client:user.id,credit_id:input.lotId||null,cents:input.lotId?null:birrCents(input.amount),payout_method:input.method,payout_destination:input.destination.trim()});if(error)throw new Error(error.message);
   } else if(input.action==='payment') {
-   if(!['text','voice','comprehensive','combined'].includes(input.kind) || !['telebirr','cbe'].includes(input.method)) throw new Error('Select a package and payment method.');
+   if(!['text','voice','comprehensive','combined','debt'].includes(input.kind) || !['telebirr','cbe'].includes(input.method)) throw new Error('Select a package and payment method.');
+   const expectedDebt=Number(input.expectedDebt ?? 0);
+   if(!Number.isSafeInteger(expectedDebt)||expectedDebt<0) throw new Error('Refresh Wallet and try again.');
    const file = form?.get('screenshot');
    if (!(file instanceof File) || !file.size || file.size > MAX_PROOF_BYTES) throw new Error('Upload a payment screenshot under 3 MB.');
    const bytes = new Uint8Array(await file.arrayBuffer());
@@ -37,9 +39,16 @@ export async function POST(request: Request) {
    const path = `${user.id}/${id}`;
    const upload = await db.storage.from(PROOF_BUCKET).upload(path, bytes, { contentType, upsert: false });
    if (upload.error) throw new Error('Could not upload the screenshot. Please try again.');
-   const principal=input.kind==='wallet'?birrCents(input.amount):PACKAGE_PRINCIPAL[input.kind as keyof typeof PACKAGE_PRINCIPAL];
-   const {error}=await db.from('payment_requests').insert({id,user_id:user.id,kind:input.kind,principal_cents:principal,fee_cents:serviceFee(principal),method:input.method,reference:`UPLOAD-${id}`,proof_path:path,proof_hash:hash});
-   if(error){await db.storage.from(PROOF_BUCKET).remove([path]);throw new Error(error.code==='23505'?'This screenshot has already been submitted. Check your wallet for its status.':'Could not save this payment. Please try again.');}
+   const {data,error}=await db.rpc('submit_chat_payment',{
+    client:user.id, receipt_id:id, purchase_kind:input.kind, payment_method:input.method, storage_path:path, image_hash:hash, expected_debt:expectedDebt
+   });
+   if(error){
+    if(error.code && /^[0-9A-Z]{5}$/.test(error.code) && !error.code.startsWith('PGRST')) await db.storage.from(PROOF_BUCKET).remove([path]);
+    throw new Error(error.code==='23505'?'This screenshot has already been submitted. Check your wallet for its status.':
+     error.code==='P0001'?error.message:'Could not confirm this upload. Check Wallet before trying again.');
+   }
+   after(()=>deliverNotifications().then(()=>{}).catch(()=>{}));
+   return Response.json({ok:true,...data},{headers:{'Cache-Control':'no-store'}});
   } else throw new Error('Unknown wallet action.');
   after(()=>deliverNotifications().then(()=>{}).catch(()=>{}));
   return Response.json({ok:true},{headers:{'Cache-Control':'no-store'}});

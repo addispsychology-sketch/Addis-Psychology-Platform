@@ -19,6 +19,7 @@ import { usePlatform } from './Platform';
 import { PACKAGE_PRINCIPAL, PAYEE, PAYMENT_DESTINATIONS, moneyCents, serviceFee } from '@/lib/payment-policy';
 
 type PackageKind = 'text' | 'voice' | 'comprehensive' | 'combined';
+type CheckoutKind = PackageKind | 'debt';
 
 const PACKAGE_META: Record<PackageKind, { label: string; credits: string }> = {
   text: { label: 'Text Package', credits: '100 text messages' },
@@ -34,18 +35,20 @@ export default function PaymentCheckout({
   kind = 'text',
   returnPath,
   onSuccess,
+  onContinue,
 }: {
-  kind?: PackageKind;
+  kind?: CheckoutKind;
   returnPath?: string;
-  onSuccess?: () => void;
+  onSuccess?: (activated: boolean) => void;
+  onContinue?: () => void;
 }) {
-  const { userId, refreshWallet } = usePlatform();
+  const { userId, wallet, refreshWallet } = usePlatform();
   const [method, setMethod] = useState<'telebirr' | 'cbe'>('telebirr');
   const [screenshot, setScreenshot] = useState<{ file: File; url: string } | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [submittedKind, setSubmittedKind] = useState<string | null>(null);
+  const [submittedResult, setSubmittedResult] = useState<{kind:CheckoutKind;activated:boolean} | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
 
@@ -56,13 +59,16 @@ export default function PaymentCheckout({
     };
   }, [previewUrl]);
 
-  const principal = PACKAGE_PRINCIPAL[kind];
+  const debt = Number(wallet?.wallets[0]?.debt_cents || 0);
+  const isRepayment = kind === 'debt';
+  const principal = isRepayment ? 0 : PACKAGE_PRINCIPAL[kind];
   const fee = serviceFee(principal);
-  const totalCents = principal + fee;
+  const totalCents = principal + fee + debt;
   const totalFormatted = moneyCents(totalCents);
   const plainAmount = (totalCents / 100).toFixed(2);
-  const meta = PACKAGE_META[kind];
-  const submitted = submittedKind === kind;
+  const meta = isRepayment ? {label:'Balance repayment',credits:'Restore messaging access'} : PACKAGE_META[kind];
+  const submitted = submittedResult?.kind === kind ? submittedResult : null;
+  const alreadyPending = wallet?.payment_requests.some(payment => payment.status==='pending');
 
   function chooseFile(file: File | null | undefined) {
     setNotice('');
@@ -99,38 +105,36 @@ export default function PaymentCheckout({
         <div className="payment-success-badge">
           <CheckCircle2 size={32} />
         </div>
-        <span className="eyebrow">TRANSFER SUBMITTED · IN REVIEW</span>
-        <h2>We’ll take it from here.</h2>
+        <h2>{submitted.activated ? 'Your credits are ready.' : 'Repayment receipt received.'}</h2>
         <p>
-          Addis Psychology is reviewing your {meta.label.toLowerCase()} transfer ({totalFormatted}). Your{' '}
-          <strong>{meta.credits}</strong> will appear in your wallet as soon as it is verified.
+          {submitted.activated
+            ? 'You can start messaging now while we verify your transfer. If the receipt is rejected, we remove unused credits and only charge for what you used.'
+            : 'Messaging will reopen once we confirm the repayment. Any package included in this transfer will be added at the same time.'}
         </p>
         <div className="payment-success-steps">
           <span className="done"><Check size={13} /> Receipt uploaded</span>
-          <span className="active">Verifying transfer</span>
-          <span>Credits ready</span>
+          <span className="active">Transfer in review</span>
         </div>
         <div className="payment-success-actions">
-          <Link className="solid" href="/wallet">
-            Track in my wallet <ArrowRight size={16} />
-          </Link>
-          <Link className="outline" href="/chat">
-            Open chat <ArrowRight size={15} />
-          </Link>
+          {submitted.activated&&onContinue?<button type="button" className="solid" onClick={onContinue}>Back to conversation <ArrowRight size={16}/></button>:
+          <Link className="solid" href={submitted.activated?(returnPath?.startsWith('/chat')?returnPath:'/chat'):'/wallet'}>
+            {submitted.activated ? 'Start chatting' : 'Track in my wallet'} <ArrowRight size={16} />
+          </Link>}
+          {submitted.activated&&<Link className="outline" href="/wallet">View wallet <ArrowRight size={15} /></Link>}
         </div>
       </section>
     );
   }
 
-  const nextTarget = returnPath || `/packages?kind=${kind}&checkout=1`;
+  const nextTarget = returnPath || (isRepayment?'/wallet':`/packages?kind=${kind}&checkout=1`);
 
   return (
     <section className="care-card payment-checkout" aria-label="Express package checkout">
       <div className="checkout-top-header">
         <div>
           <span className="eyebrow">EXPRESS CHECKOUT · {meta.label.toUpperCase()}</span>
-          <h2>One simple transfer.</h2>
-          <p>Pay the exact total below via Telebirr or CBE, then upload your receipt screenshot.</p>
+          <h2>{isRepayment ? 'Clear your balance' : 'Pay, upload, and start chatting'}</h2>
+          <p>Send the exact total by Telebirr or CBE, then attach the transfer receipt.</p>
         </div>
         <span className="checkout-credit-pill">
           <Sparkles size={13} /> {meta.credits}
@@ -138,14 +142,15 @@ export default function PaymentCheckout({
       </div>
 
       <dl className="payment-breakdown">
-        <div>
+        {!isRepayment&&<div>
           <dt>{meta.label}</dt>
           <dd>{moneyCents(principal)}</dd>
-        </div>
-        <div>
+        </div>}
+        {!isRepayment&&<div>
           <dt>Service fee · 5%</dt>
           <dd>{moneyCents(fee)}</dd>
-        </div>
+        </div>}
+        {debt>0&&<div><dt>Outstanding chat usage</dt><dd>{moneyCents(debt)}</dd></div>}
         <div className="payment-total">
           <dt>Total to pay</dt>
           <dd className="payment-total-value">
@@ -170,6 +175,10 @@ export default function PaymentCheckout({
             Sign in to complete purchase <ArrowRight size={16} />
           </Link>
         </div>
+      ) : alreadyPending ? (
+        <p role="status">You already have a receipt in review. <Link href="/wallet">View payment status</Link></p>
+      ) : isRepayment && debt===0 ? (
+        <p role="status">There is no outstanding balance to repay.</p>
       ) : (
         <form
           onSubmit={async e => {
@@ -190,11 +199,12 @@ export default function PaymentCheckout({
               form.set('action', 'payment');
               form.set('kind', kind);
               form.set('method', method);
+              form.set('expectedDebt', String(debt));
               form.set('screenshot', screenshot.file);
-              await authenticatedFetch('/api/wallet', { method: 'POST', body: form });
-              setSubmittedKind(kind);
+              const result=await authenticatedFetch('/api/wallet', { method: 'POST', body: form });
+              setSubmittedResult({kind,activated:result.activated===true});
               await refreshWallet();
-              onSuccess?.();
+              onSuccess?.(result.activated===true);
             } catch (error) {
               setNotice(error instanceof Error ? error.message : 'Please try again.');
             } finally {
@@ -325,16 +335,14 @@ export default function PaymentCheckout({
             )}
           </div>
 
-          <label className="terms-consent">
-            <input type="checkbox" required />
-            <span>
-              I sent <strong>{totalFormatted}</strong> to {PAYEE}. Credits are added after verification; the 5% service
-              fee is non-refundable.
-            </span>
-          </label>
+          <p className="checkout-confirmation">
+            By submitting you confirm you sent <strong>{totalFormatted}</strong> to {PAYEE}.
+            {debt>0?' Chat access resumes after we verify your repayment.':' Chat credits are available immediately while we review. If a receipt is rejected, only credits already used become a balance due.'}
+            {' '}Your receipt is sent to the administrator in Telegram for review.
+          </p>
 
-          <button className="solid" disabled={busy}>
-            {busy ? 'Submitting receipt…' : `Submit receipt · ${totalFormatted}`} <ArrowRight size={16} />
+          <button className="solid" disabled={busy||!screenshot||!wallet}>
+            {busy ? 'Uploading receipt…' : debt>0 ? 'Submit repayment receipt' : 'Submit receipt and unlock credits'} <ArrowRight size={16} />
           </button>
 
           <p className="care-caption checkout-security-note">

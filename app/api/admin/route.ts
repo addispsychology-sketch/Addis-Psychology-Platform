@@ -38,7 +38,7 @@ export async function POST(request: Request) {
    if(error || !updated?.length) throw new Error('Booking changed. Refresh and try again.');
   } else if(input.action==='payment') {
    if(input.approve===true && input.verified!==true) throw new Error('Review the payment screenshot and match the amount, recipient and transaction to your bank records first.');
-   const {error}=await db.rpc('review_payment',{request_id:input.id,actor:user.id,approve:input.approve===true});if(error)throw new Error(error.message);
+   const {error}=await db.rpc('review_chat_payment',{request_id:input.id,actor:user.id,approve:input.approve===true,transfer_reference:typeof input.reference==='string'?input.reference:null});if(error)throw new Error(error.code==='23505'?'This bank transaction has already been used.':error.message);
   } else if(input.action==='refund') {
    if(input.transferred!==true) throw new Error('Complete the bank transfer before recording it.');
    const {error}=await db.rpc('complete_refund',{request_id:input.id,actor:user.id,bank_reference:input.reference});if(error)throw new Error(error.message);
@@ -54,7 +54,11 @@ export async function POST(request: Request) {
     if([wallet,lots,funds,refunds,payments,practice].some(x=>x.error))throw new Error('Unable to check outstanding obligations.');
     let bookings=db.from('appointments').select('id').in('status',['pending','confirmed']);bookings=practice.data?bookings.or(`client_id.eq.${input.id},therapist_id.eq.${practice.data.id}`):bookings.eq('client_id',input.id);
     const appointments=await bookings;
-    if(appointments.error || appointments.data?.length || wallet.data?.some(x=>x.available_cents>0)||lots.data?.some(x=>x.texts||x.voice_seconds)||funds.data?.length||refunds.data?.length||payments.data?.length)throw new Error('Resolve appointments, credits, payments and refunds before deleting this account. You may suspend access meanwhile.');
+    if(appointments.error || appointments.data?.length || wallet.data?.some(x=>x.available_cents>0||x.debt_cents>0)||lots.data?.some(x=>x.texts||x.voice_seconds)||funds.data?.length||refunds.data?.length||payments.data?.length)throw new Error('Resolve appointments, balances, payments and refunds before deleting this account. You may suspend access meanwhile.');
+    if(practice.data){
+     const {data:earnings,error}=await db.rpc('therapist_wallet_snapshot',{practice:practice.data.id});
+     if(error||earnings?.available||earnings?.reserved||earnings?.pending||earnings?.unpaid)throw new Error('Resolve therapist earnings and cashouts before deleting this account.');
+    }
    }
    await db.from('account_status').upsert({user_id:input.id,status:input.action==='restore'?'active':input.action==='delete'?'deleted':'suspended',updated_at:new Date().toISOString()}).throwOnError();
    if(input.action!=='restore')await db.from('practitioners').update({approved:false}).eq('user_id',input.id).throwOnError();

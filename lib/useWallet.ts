@@ -4,13 +4,20 @@ import { getSupabase } from './supabase';
 import { usePageVisible } from './usePageVisible';
 import { subscribePrivate } from './realtime-lifecycle';
 
-export type PaymentRow={id:string;kind:string;principal_cents:number;fee_cents:number;method:string;reference:string;status:string;created_at:string};
-export type CreditLot={id:string;texts:number;voice_seconds:number;principal_cents:number;initial_texts:number;initial_voice_seconds:number};
+export type PaymentRow={id:string;kind:string;principal_cents:number;fee_cents:number;debt_component_cents:number;method:string;reference:string;status:string;created_at:string};
+export type CreditLot={id:string;payment_id:string;texts:number;voice_seconds:number;principal_cents:number;initial_texts:number;initial_voice_seconds:number};
 export type RefundRow={id:string;amount_cents:number;status:string;due_at:string;transfer_reference?:string};
-export type WalletData={wallets:{available_cents:number}[];credit_lots:CreditLot[];payment_requests:PaymentRow[];session_funds:{appointment_id:string;amount_cents:number;status:string}[];refund_requests:RefundRow[];wallet_ledger:{id:number;kind:string;amount_cents:number;created_at:string}[];terms_acceptances:{audience:string;version:string}[]};
+export type WalletData={wallets:{available_cents:number;debt_cents:number}[];credit_lots:CreditLot[];payment_requests:PaymentRow[];session_funds:{appointment_id:string;amount_cents:number;status:string}[];refund_requests:RefundRow[];wallet_ledger:{id:number;kind:string;amount_cents:number;created_at:string}[];terms_acceptances:{audience:string;version:string}[]};
 
-const columns={wallets:'available_cents',credit_lots:'id,texts,voice_seconds,principal_cents,initial_texts,initial_voice_seconds',payment_requests:'id,kind,principal_cents,fee_cents,method,reference,status,created_at',session_funds:'appointment_id,amount_cents,status',refund_requests:'id,amount_cents,status,due_at,transfer_reference',wallet_ledger:'id,kind,amount_cents,created_at',terms_acceptances:'audience,version'};
+const columns={wallets:'available_cents,debt_cents',credit_lots:'id,payment_id,texts,voice_seconds,principal_cents,initial_texts,initial_voice_seconds',payment_requests:'id,kind,principal_cents,fee_cents,debt_component_cents,method,reference,status,created_at',session_funds:'appointment_id,amount_cents,status',refund_requests:'id,amount_cents,status,due_at,transfer_reference',wallet_ledger:'id,kind,amount_cents,created_at',terms_acceptances:'audience,version'};
 type TableName = keyof typeof columns;
+
+function walletRows(db: NonNullable<ReturnType<typeof getSupabase>>, table: TableName, userId:string){
+ const query=db.from(table).select(columns[table]).eq('user_id',userId);
+ if(table==='credit_lots') return query.or('texts.gt.0,voice_seconds.gt.0');
+ if(table==='payment_requests'||table==='wallet_ledger') return query.order('created_at',{ascending:false}).limit(50);
+ return query.limit(50);
+}
 
 export function useWallet(userId:string|null){
  const visiblePage=usePageVisible();
@@ -25,7 +32,7 @@ export function useWallet(userId:string|null){
 
   try {
    if (specificTable) {
-    const { data, error } = await db.from(specificTable).select(columns[specificTable]).eq('user_id',userId).limit(50);
+    const { data, error } = await walletRows(db,specificTable,userId);
     if (error) throw new Error('Wallet unavailable');
     setSnapshot(prev => prev?.userId === userId ? { userId, data: { ...prev.data, [specificTable]: data } as WalletData } : prev);
     return;
@@ -35,7 +42,7 @@ export function useWallet(userId:string|null){
    const task=(async()=>{
     try{
      const tables=Object.keys(columns) as TableName[];
-     const rows=await Promise.all(tables.map(table=>db.from(table).select(columns[table]).eq('user_id',userId).limit(50)));
+     const rows=await Promise.all(tables.map(table=>walletRows(db,table,userId)));
      if(rows.some(row=>row.error))throw new Error('Your wallet is temporarily unavailable.');
      const data=Object.fromEntries(tables.map((table,i)=>[table,rows[i].data])) as unknown as WalletData;
      setSnapshot({userId,data});
