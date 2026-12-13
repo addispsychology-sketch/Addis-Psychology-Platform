@@ -5219,11 +5219,16 @@ body .message-edit-actions .message-edit-save { background:var(--surface); color
 .studio-attachment { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--rule-soft); border-radius:10px; }
 .studio-attachment > div { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
 .studio-attachment strong { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.studio-attachment-thumb { width:36px; height:36px; flex:none; border-radius:7px; object-fit:cover; }
 .studio-editor .studio-attachment small { text-align:left; }
 .studio-attachment button { display:grid; place-items:center; border:0; padding:8px; border-radius:8px; background:var(--surface-soft); color:var(--ink); cursor:pointer; }
 .studio-editor .studio-limit-error { color:#b13e2b; font-size:12px; line-height:1.5; }
 .telegram-media-preview { position:relative; overflow:hidden; margin:0 -24px 22px; background:var(--surface-soft); }
 .telegram-media-preview img,.telegram-media-preview video { width:100%; max-height:340px; object-fit:contain; display:block; }
+.telegram-album-preview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; }
+.telegram-album-preview img { aspect-ratio:1.4; height:100%; object-fit:cover; }
+.telegram-album-preview img:last-of-type:nth-of-type(odd) { grid-column:1/-1; aspect-ratio:2.5; }
+.telegram-album-links { display:flex; flex-wrap:wrap; gap:6px 12px; margin:10px 0 0; font-size:.84rem; color:inherit; text-decoration:underline; }
 .telegram-media-preview > span { position:absolute; top:12px; right:12px; font-size:9px; letter-spacing:.12em; border-radius:5px; background:rgba(0,0,0,.55); color:white; padding:5px 8px; pointer-events:none; }
 .studio-editor label { display:flex; flex-direction:column; gap:8px; font-size:13px; font-weight:600; }
 .studio-editor input,.studio-editor textarea,.studio-editor select { padding:12px; border:1px solid var(--rule-soft); border-radius:8px; background:var(--paper); color:var(--ink); width:100%; font:inherit; line-height:1.6; }

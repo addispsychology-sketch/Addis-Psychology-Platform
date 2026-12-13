@@ -59,12 +59,32 @@ if(process.argv.includes('--prepare')){
    assert.equal((await invoke({action:'detach',id:upload.id})).response.status,200);
    assert.equal((await invoke({action:'preview',id:upload.id,title:'Private text preview',body:'a'.repeat(1100)})).response.status,200);
   }
+  // A minimal raster signature is enough for this private draft check. Nothing is sent to Telegram.
+  const png=Buffer.from('89504e470d0a1a0a','hex');
+  const photo={contentType:'image/png',size:png.length};
+  const {response:albumResponse,data:album}=await invoke({action:'upload',files:[photo,photo]});
+  assert.equal(albumResponse.status,200,JSON.stringify(album));
+  drafts.push(album.id);
+  assert.equal(album.uploads.length,2);
+  const uploader=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,options);
+  for(const item of album.uploads){
+   check(await uploader.storage.from(album.bucket).uploadToSignedUrl(item.path,item.token,png,{contentType:'image/png'}));
+  }
+  assert.equal((await invoke({action:'upload',id:album.id,files:[{contentType:'video/mp4',size:50}]})).response.status,400);
+  const albumPreview=await invoke({action:'preview',id:album.id,title:'Private album verification',body:'One caption for both photos.'});
+  assert.equal(albumPreview.response.status,200,JSON.stringify(albumPreview.data));
+  const stored=check(await service().from('channel_posts').select('status,media_items').eq('id',album.id).single());
+  assert.equal(stored.status,'draft');
+  assert.deepEqual(stored.media_items.map(item=>item.path),album.uploads.map(item=>item.path));
+  assert.equal((await invoke({action:'detach',id:album.id,paths:[album.uploads[0].path]})).response.status,200);
+  const remaining=check(await service().from('channel_posts').select('media_items').eq('id',album.id).single());
+  assert.deepEqual(remaining.media_items.map(item=>item.path),[album.uploads[1].path]);
   const forged=await invoke({action:'upload',contentType:'image/png',size:23});
   drafts.push(forged.data.id);
   const anon=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,options);
   check(await anon.storage.from(forged.data.bucket).uploadToSignedUrl(forged.data.path,forged.data.token,Buffer.from('<html>not a photo</html>'),{contentType:'image/png'}));
   assert.equal((await invoke({action:'preview',id:forged.data.id,title:'Invalid media',body:'Must reject this upload.'})).response.status,400);
-  console.log('PASS: authorized direct photo/video uploads, private storage, saved captions, caption limits, attachment removal, forged-file rejection and anonymous denial. No Telegram messages sent.');
+  console.log('PASS: private photo, video and album drafts, one saved caption, attachment order and removal, caption limits, forged-file rejection and anonymous denial. No Telegram messages sent.');
  }finally{
   for(const id of drafts)await invoke({action:'discard',id});
  }

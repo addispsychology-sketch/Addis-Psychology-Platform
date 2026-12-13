@@ -9,7 +9,7 @@ export async function telegram(method: string, payload: Record<string, unknown> 
   if (!token) throw new Error('Telegram is awaiting setup.');
   // Never surface the response body or URL: they can contain contacts or the bot token.
   const multipart = payload instanceof FormData;
-  const timeout = multipart || method === 'sendPhoto' || method === 'sendVideo' ? 45000 : 15000;
+  const timeout = multipart || ['sendPhoto','sendVideo','sendMediaGroup'].includes(method) ? 45000 : 15000;
   const result = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST', headers: multipart ? undefined : { 'Content-Type': 'application/json' },
     body: multipart ? payload : JSON.stringify(payload), signal: AbortSignal.timeout(timeout)

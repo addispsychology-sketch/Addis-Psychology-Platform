@@ -5,6 +5,22 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
+test('photo albums preserve order and put the only caption and app links on the first photo',async()=>{
+ const source=stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'));
+ const {albumCaptionLength,postCaptionLength,telegramPhotoAlbum}=await import('data:text/javascript,'+encodeURIComponent(source));
+ const link=path=>'https://t.me/test_bot?startapp='+encodeURIComponent(path);
+ const photos=['https://example.com/first.png','https://example.com/second.png','https://example.com/third.png'];
+ const album=telegramPhotoAlbum(photos,'Support & care','A shared caption',null,link);
+ assert.deepEqual(album.map(item=>item.media),photos);
+ assert.equal(album.filter(item=>item.caption).length,1);
+ assert.match(album[0].caption,/Support &amp; care/);
+ assert.match(album[0].caption,/startapp=%2Ftherapists/);
+ assert.equal(album[0].parse_mode,'HTML');
+ assert.equal(albumCaptionLength('Support & care','A shared caption')>postCaptionLength('Support & care','A shared caption'),true);
+ assert.throws(()=>telegramPhotoAlbum(photos.slice(0,1),'Title','Caption',null,link),/between 2 and 10/);
+ assert.throws(()=>telegramPhotoAlbum(Array(11).fill(photos[0]),'Title','Caption',null,link),/between 2 and 10/);
+});
+
 test('bot launch buttons preserve destinations and media-first drafts keep their attachment',async()=>{
  const pure=async name=>import('data:text/javascript,'+encodeURIComponent(stripTypeScriptTypes(readFileSync(new URL(`../lib/${name}.ts`,import.meta.url),'utf8'))));
  const {miniAppLink}=await pure('telegram-links');
