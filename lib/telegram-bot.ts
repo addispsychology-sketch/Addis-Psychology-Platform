@@ -159,7 +159,7 @@ export async function handleBotUpdate(update: BotUpdate) {
           if(error instanceof TelegramRejectedError)await db.from('telegram_admin_drafts').update({ draft }).eq('telegram_id', actor).contains('draft', { id: draft.id });
           await say(chat,error instanceof TelegramRejectedError?'Telegram rejected the post. Check the channel permission and try Publish again.':'Telegram did not confirm delivery. Check the channel before making a new announcement.');return;
         }
-        if(account)await db.from('channel_posts').insert({id:draft.id,actor:account.user_id,title:draft.title || (draft.therapist?'Meet your practitioner':'From Addis Psychology'),body:draft.caption || '',therapist_id:draft.therapist || null,status:'published',telegram_message_id:result.message_id}).throwOnError();
+        if(account)await db.from('channel_posts').insert({id:draft.id,actor:account.user_id,title:draft.title || (draft.therapist?'Meet your practitioner':'From Addis Psychology'),body:draft.caption || '',therapist_id:draft.therapist || null,status:'published',telegram_message_id:result.message_id,telegram_chat_id:String(result.chat?.id||channel)}).throwOnError();
         await db.from('telegram_admin_drafts').delete().eq('telegram_id', actor).contains('draft', { id: draft.id });
         await say(chat, '✓ Published to official channel.'); return;
       }

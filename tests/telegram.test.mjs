@@ -7,7 +7,7 @@ import ts from 'typescript';
 
 test('multi-photo broadcasts include one caption and the original Mini App buttons in one request',async()=>{
  const source=stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'));
- const {telegramChannelPost}=await import('data:text/javascript,'+encodeURIComponent(source));
+ const {telegramChannelPost,telegramChannelEdit}=await import('data:text/javascript,'+encodeURIComponent(source));
  const link=path=>'https://t.me/test_bot?startapp='+encodeURIComponent(path);
  const photos=['https://example.com/first.png?token=abc&download=true','https://example.com/second.png','https://example.com/third.png'].map(url=>({type:'photo',url}));
  const compose=(media,therapist=null)=>telegramChannelPost('-1001234567',media,'Support & care','A shared caption\n<Keep reading>',therapist,link);
@@ -16,7 +16,8 @@ test('multi-photo broadcasts include one caption and the original Mini App butto
  assert.equal(payload.chat_id,'-1001234567');
  assert.deepEqual(Array.from(payload.rich_message.html.matchAll(/<img src="([^"]+)"/g),match=>match[1]),
   photos.map(({url})=>url.replace('&','&amp;')));
- assert.equal(payload.rich_message.html.match(/<figcaption>/g).length,1);
+ assert.equal(payload.rich_message.html.match(/<p>/g).length,1);
+ assert.match(payload.rich_message.html,/<\/tg-collage><p>/);
  assert.match(payload.rich_message.html,/<b>Support &amp; care<\/b>/);
  assert.match(payload.rich_message.html,/A shared caption<br>&lt;Keep reading&gt;/);
  assert.doesNotMatch(payload.rich_message.html,/<a\b|startapp=/);
@@ -33,6 +34,20 @@ test('multi-photo broadcasts include one caption and the original Mini App butto
  }
  assert.throws(()=>compose(Array(11).fill(photos[0])),/up to 10 photos/);
  assert.throws(()=>compose([...photos,{type:'video',url:'https://example.com/one.mp4'}]),/up to 10 photos/);
+ const style={showBranding:false,boldBody:true};
+ const edit=telegramChannelEdit(507,'-1001234567',photos,'Headline','First passage\n\nSecond passage',null,link,style);
+ assert.equal(edit.method,'editMessageText');
+ assert.equal(edit.payload.message_id,507);
+ assert.deepEqual(edit.payload.reply_markup,payload.reply_markup);
+ assert.match(edit.payload.rich_message.html,/<\/tg-collage><p><b>Headline<\/b><br><br><b>First passage<br><br>Second passage<\/b><br><br><b>Professional support/);
+ assert.doesNotMatch(edit.payload.rich_message.html,/ADDIS PSYCHOLOGY|ድጋፍ/);
+ for(const single of [photos.slice(0,1),[{type:'video',url:'https://example.com/one.mp4'}]]){
+  const captionEdit=telegramChannelEdit(506,'-1001234567',single,'Headline','New caption',null,link,style);
+  assert.equal(captionEdit.method,'editMessageCaption');
+  assert.equal(captionEdit.payload.message_id,506);
+  assert.equal('photo' in captionEdit.payload||'video' in captionEdit.payload,false);
+  assert.deepEqual(captionEdit.payload.reply_markup,payload.reply_markup);
+ }
 });
 
 test('bot launch buttons preserve destinations and media-first drafts keep their attachment',async()=>{

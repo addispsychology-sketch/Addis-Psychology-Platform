@@ -2,20 +2,30 @@ import 'server-only';
 import { serviceDb, siteUrl } from './server-services';
 import { miniAppLink } from './telegram-links';
 
-export class TelegramRejectedError extends Error {}
+export class TelegramRejectedError extends Error {
+  constructor(message:string,readonly reason?:'unchanged'|'media_caption') {
+    super(message);
+  }
+}
 
 export async function telegram(method: string, payload: Record<string, unknown> | FormData) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error('Telegram is awaiting setup.');
   // Never surface the response body or URL: they can contain contacts or the bot token.
   const multipart = payload instanceof FormData;
-  const timeout = multipart || ['sendPhoto','sendVideo','sendRichMessage'].includes(method) ? 45000 : 15000;
+  const timeout = multipart || ['sendPhoto','sendVideo','sendRichMessage'].includes(method) ||
+    method==='editMessageText'&&'rich_message' in payload ? 45000 : 15000;
   const result = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST', headers: multipart ? undefined : { 'Content-Type': 'application/json' },
     body: multipart ? payload : JSON.stringify(payload), signal: AbortSignal.timeout(timeout)
   }).catch(() => { throw new Error('Telegram is temporarily unavailable.'); });
   const body = await result.json();
-  if (!result.ok || !body.ok) throw new TelegramRejectedError('Telegram could not deliver this request.');
+  if (!result.ok || !body.ok) {
+    const description=typeof body.description==='string'?body.description.toLowerCase():'';
+    const reason=description.includes('message is not modified')?'unchanged':
+      description.includes('there is no text in the message to edit')||description.includes('message is not a text message')?'media_caption':undefined;
+    throw new TelegramRejectedError('Telegram could not deliver this request.',reason);
+  }
   return body.result;
 }
 

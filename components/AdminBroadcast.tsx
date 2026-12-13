@@ -1,11 +1,12 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- Attachment previews use local, temporary blob URLs. */
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {Send,Eye,CheckCircle,MessageCircle,ImagePlus,Film,X,LoaderCircle} from 'lucide-react';
 import type {Therapist} from '@/lib/data';
 import {CHANNEL_ALBUM_MAX,postActions,postCaptionLength} from '@/lib/channel-post';
 import {channelMediaSpec,channelMediaType,MEDIA_CAPTION_LIMIT} from '@/lib/channel-media';
 import {getSupabase} from '@/lib/supabase';
+import PublishedBroadcasts from './PublishedBroadcasts';
 type AdminRequest=(init?:RequestInit,secret?:string,path?:string)=>Promise<Response>;
 type Attachment={path:string;name:string;type:'photo'|'video';url:string;size:number;ready:boolean};
 type SignedUpload={path:string;token:string};
@@ -20,6 +21,7 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
  const previewUrls=useRef(new Set<string>());
  const [channel,setChannel]=useState<{title:string;canPost:boolean;canLaunch:boolean}|null>(null);
  const [connectionError,setConnectionError]=useState(false);
+ const [publishedRefresh,setPublishedRefresh]=useState(0);
  useEffect(()=>{
   const urls=previewUrls.current;
   return()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();};
@@ -33,12 +35,12 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
  // Check once when the publishing studio opens.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
- async function request(input:Record<string,unknown>) {
+ const request=useCallback(async (input:Record<string,unknown>)=>{
   const response=await adminRequest({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)},undefined,'/api/admin/broadcast');
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Could not save this post.');
   return data;
- }
+ },[adminRequest]);
  async function checkConnection(){
   if(busy)return;setBusy('connection');
   try{
@@ -109,7 +111,7 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
   try {
    const data=await request({action,id:draft||undefined,title,body,therapistId:kind==='therapist'?Number(therapist):null});
    if(action==='preview'){setDraft(data.id);setSaved(true);setStatus('Preview saved. Review the post before publishing.');}
-   else {setStatus('Published to your official Telegram channel.');setDraft('');setSaved(false);media.forEach(release);setMedia([]);}
+   else {setStatus('Published to your official Telegram channel.');setDraft('');setSaved(false);media.forEach(release);setMedia([]);setPublishedRefresh(value=>value+1);}
   }catch(error){setStatus(error instanceof Error?error.message:'Please try again.');}
   finally{setBusy(null);}
  }
@@ -153,5 +155,6 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
    <strong className="telegram-brand">ADDIS PSYCHOLOGY</strong><em>ድጋፍ። በእርስዎ ምርጫ።</em><h3>{title}</h3><p>{body}</p><footer>Professional support. Space to be heard.</footer></article>
    <div className="telegram-preview-buttons">{actions.map((row,i)=><div key={i}>{row.map(b=><span key={b.path+b.text}>{b.text} ↗</span>)}</div>)}</div>
    <small className="studio-preview-note">{album?'Photos, caption and buttons appear together in one Telegram post.':'Save the preview after each change.'}</small></div></div>
+  <PublishedBroadcasts request={request} refresh={publishedRefresh}/>
  </section>;
 }
