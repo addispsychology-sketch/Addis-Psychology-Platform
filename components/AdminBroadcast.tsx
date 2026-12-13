@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Send,Eye,CheckCircle,MessageCircle,ImagePlus,Film,X,LoaderCircle} from 'lucide-react';
 import type {Therapist} from '@/lib/data';
-import {albumCaptionLength,CHANNEL_ALBUM_MAX,postActions,postCaptionLength} from '@/lib/channel-post';
+import {CHANNEL_ALBUM_MAX,postActions,postCaptionLength} from '@/lib/channel-post';
 import {channelMediaSpec,channelMediaType,MEDIA_CAPTION_LIMIT} from '@/lib/channel-media';
 import {getSupabase} from '@/lib/supabase';
 type AdminRequest=(init?:RequestInit,secret?:string,path?:string)=>Promise<Response>;
@@ -115,9 +115,7 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
  }
  const actions=postActions(kind==='therapist' && therapist?Number(therapist):null);
  const album=media.length>1;
- const captionLength=album
-  ?albumCaptionLength(title.trim(),body.trim(),kind==='therapist'&&therapist?Number(therapist):null)
-  :postCaptionLength(title.trim(),body.trim());
+ const captionLength=postCaptionLength(title.trim(),body.trim());
  const tooLong=media.length>0&&captionLength>MEDIA_CAPTION_LIMIT;
  const failedUpload=media.some(item=>!item.ready);
  const canAdd=media.length<CHANNEL_ALBUM_MAX&&!media.some(item=>item.type==='video');
@@ -138,11 +136,11 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
      </label>}
      {media.map((file,index)=><div className="studio-attachment" key={file.path}>
       {file.type==='video'?<Film size={18}/>:<img src={file.url} alt="" className="studio-attachment-thumb"/>}
-      <div><strong>{file.name}</strong><small>{file.ready?index===0&&album?'First photo · album caption':'Ready to attach':'Upload failed · remove and retry'}</small></div>
+      <div><strong>{file.name}</strong><small>{file.ready?'Ready to attach':'Upload failed · remove and retry'}</small></div>
       <button type="button" aria-label={`Remove attachment ${index+1}: ${file.name}`} onClick={()=>void removeMedia(file)}><X size={18}/></button>
      </div>)}
     </div>
-    <label>{album?'Album caption':media.length?'Caption':'Message'}<textarea required rows={7} maxLength={2800} value={body} onChange={e=>{setBody(e.target.value);edit();}}/><small className={tooLong?'studio-limit-error':''}>{media.length?`${captionLength.toLocaleString()} / 1,024 · includes heading, footer${album?' and links':''}`:`${body.length.toLocaleString()} / 2,800`}</small></label>
+    <label>{album?'Shared caption':media.length?'Caption':'Message'}<textarea required rows={7} maxLength={2800} value={body} onChange={e=>{setBody(e.target.value);edit();}}/><small className={tooLong?'studio-limit-error':''}>{media.length?`${captionLength.toLocaleString()} / 1,024 · includes heading and footer`:`${body.length.toLocaleString()} / 2,800`}</small></label>
     {tooLong && <p role="alert" className="studio-limit-error">Shorten the caption to fit Telegram’s 1,024-character limit.</p>}
     <div className="studio-submit"><button type="submit" disabled={tooLong||failedUpload} className="solid"><Eye size={16}/>{busy==='preview'?'Saving…':'Save preview'}</button>{saved && <button type="button" className="solid" disabled={!channel?.canPost || !channel.canLaunch || tooLong||failedUpload} onClick={()=>void submit('publish')}><Send size={16}/>{busy==='publish'?'Publishing…':'Publish to channel'}</button>}</div>
    </fieldset>
@@ -152,9 +150,8 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
     {media.map((file,index)=>file.type==='video'?<video key={file.path} src={file.url} controls playsInline preload="metadata" aria-label="Channel video preview"/>:<img key={file.path} src={file.url} alt={`Attachment ${index+1}: ${file.name}`}/>)}
     <span>{album?`${media.length} PHOTOS`:media[0].type==='video'?'VIDEO':'PHOTO'}</span>
    </div>}
-   <strong className="telegram-brand">ADDIS PSYCHOLOGY</strong><em>ድጋፍ። በእርስዎ ምርጫ።</em><h3>{title}</h3><p>{body}</p><footer>Professional support. Space to be heard.</footer>
-   {album&&<div className="telegram-album-links">{actions.flat().map(b=><span key={b.path+b.text}>{b.text} ↗</span>)}</div>}</article>
-   {!album&&<div className="telegram-preview-buttons">{actions.map((row,i)=><div key={i}>{row.map(b=><span key={b.path+b.text}>{b.text} ↗</span>)}</div>)}</div>}
-   <small className="studio-preview-note">{album?'Telegram groups these photos into one album with one caption and links.':'Save the preview after each change.'}</small></div></div>
+   <strong className="telegram-brand">ADDIS PSYCHOLOGY</strong><em>ድጋፍ። በእርስዎ ምርጫ።</em><h3>{title}</h3><p>{body}</p><footer>Professional support. Space to be heard.</footer></article>
+   <div className="telegram-preview-buttons">{actions.map((row,i)=><div key={i}>{row.map(b=><span key={b.path+b.text}>{b.text} ↗</span>)}</div>)}</div>
+   <small className="studio-preview-note">{album?'Photos, caption and buttons appear together in one Telegram post.':'Save the preview after each change.'}</small></div></div>
  </section>;
 }

@@ -13,18 +13,23 @@ export function postActions(therapistId?:number|null) {
 }
 
 export const CHANNEL_ALBUM_MAX = 10;
-const albumSeparator = ' · ';
-export function albumCaptionLength(title:string,body:string,therapistId?:number|null) {
- return postCaptionLength(title,body)+2+postActions(therapistId).flat().map(button=>button.text).join(albumSeparator).length;
-}
-export function telegramPhotoAlbum(
- photos: string[], title:string, body:string, therapistId:number|null, link:(path:string)=>string
+export function telegramChannelPost(
+ channel:string, media:{type:'photo'|'video';url:string}[],
+ title:string, body:string, therapistId:number|null, link:(path:string)=>string
 ) {
- if(photos.length<2||photos.length>CHANNEL_ALBUM_MAX)throw new Error('A Telegram album needs between 2 and 10 photos.');
- const links=postActions(therapistId).flat().map(button=>{
-  const url=escapeTelegram(link(button.path)).replace(/"/g,'&quot;');
-  return `<a href="${url}">${escapeTelegram(button.text)}</a>`;
- });
- const caption=postText(title,body)+'\n\n'+links.join(albumSeparator);
- return photos.map((media,index)=>({type:'photo',media,...(index===0?{caption,parse_mode:'HTML'}:{})}));
+ const base={
+  chat_id:channel,
+  reply_markup:{inline_keyboard:postActions(therapistId).map(row=>row.map(button=>({text:button.text,url:link(button.path)})))},
+ };
+ const caption=postText(title,body);
+ if(media.length>1) {
+  if(media.length>CHANNEL_ALBUM_MAX||media.some(item=>item.type!=='photo'))throw new Error('Choose up to 10 photos for one post.');
+  const photos=media.map(item=>`<img src="${escapeTelegram(item.url).replace(/"/g,'&quot;')}"/>`).join('');
+  const html=`<tg-collage>${photos}<figcaption>${caption.replace(/\r?\n/g,'<br>')}</figcaption></tg-collage>`;
+  return {method:'sendRichMessage',payload:{...base,rich_message:{html,skip_entity_detection:true}}};
+ }
+ const single=media[0];
+ if(single?.type==='photo')return {method:'sendPhoto',payload:{...base,parse_mode:'HTML',photo:single.url,caption}};
+ if(single?.type==='video')return {method:'sendVideo',payload:{...base,parse_mode:'HTML',video:single.url,caption,supports_streaming:true}};
+ return {method:'sendMessage',payload:{...base,parse_mode:'HTML',text:caption}};
 }

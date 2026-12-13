@@ -5,20 +5,34 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
-test('photo albums preserve order and put the only caption and app links on the first photo',async()=>{
+test('multi-photo broadcasts include one caption and the original Mini App buttons in one request',async()=>{
  const source=stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'));
- const {albumCaptionLength,postCaptionLength,telegramPhotoAlbum}=await import('data:text/javascript,'+encodeURIComponent(source));
+ const {telegramChannelPost}=await import('data:text/javascript,'+encodeURIComponent(source));
  const link=path=>'https://t.me/test_bot?startapp='+encodeURIComponent(path);
- const photos=['https://example.com/first.png','https://example.com/second.png','https://example.com/third.png'];
- const album=telegramPhotoAlbum(photos,'Support & care','A shared caption',null,link);
- assert.deepEqual(album.map(item=>item.media),photos);
- assert.equal(album.filter(item=>item.caption).length,1);
- assert.match(album[0].caption,/Support &amp; care/);
- assert.match(album[0].caption,/startapp=%2Ftherapists/);
- assert.equal(album[0].parse_mode,'HTML');
- assert.equal(albumCaptionLength('Support & care','A shared caption')>postCaptionLength('Support & care','A shared caption'),true);
- assert.throws(()=>telegramPhotoAlbum(photos.slice(0,1),'Title','Caption',null,link),/between 2 and 10/);
- assert.throws(()=>telegramPhotoAlbum(Array(11).fill(photos[0]),'Title','Caption',null,link),/between 2 and 10/);
+ const photos=['https://example.com/first.png?token=abc&download=true','https://example.com/second.png','https://example.com/third.png'].map(url=>({type:'photo',url}));
+ const compose=(media,therapist=null)=>telegramChannelPost('-1001234567',media,'Support & care','A shared caption\n<Keep reading>',therapist,link);
+ const {method,payload}=compose(photos);
+ assert.equal(method,'sendRichMessage');
+ assert.equal(payload.chat_id,'-1001234567');
+ assert.deepEqual(Array.from(payload.rich_message.html.matchAll(/<img src="([^"]+)"/g),match=>match[1]),
+  photos.map(({url})=>url.replace('&','&amp;')));
+ assert.equal(payload.rich_message.html.match(/<figcaption>/g).length,1);
+ assert.match(payload.rich_message.html,/<b>Support &amp; care<\/b>/);
+ assert.match(payload.rich_message.html,/A shared caption<br>&lt;Keep reading&gt;/);
+ assert.doesNotMatch(payload.rich_message.html,/<a\b|startapp=/);
+ assert.deepEqual(payload.reply_markup.inline_keyboard,[
+  [{text:'Open Addis Platform',url:link('/')}],
+  [{text:'Find your psychologist',url:link('/therapists')}],
+ ]);
+ assert.deepEqual(compose(photos,23).payload.reply_markup.inline_keyboard.flat().map(button=>button.url),
+  [link('/chat?therapist=23'),link('/chat?therapist=23'),link('/schedule/23')]);
+ for(const [media,expectedMethod] of [[[],'sendMessage'],[photos.slice(0,1),'sendPhoto'],[[{type:'video',url:'https://example.com/one.mp4'}],'sendVideo']]){
+  const post=compose(media);
+  assert.equal(post.method,expectedMethod);
+  assert.deepEqual(post.payload.reply_markup,payload.reply_markup);
+ }
+ assert.throws(()=>compose(Array(11).fill(photos[0])),/up to 10 photos/);
+ assert.throws(()=>compose([...photos,{type:'video',url:'https://example.com/one.mp4'}]),/up to 10 photos/);
 });
 
 test('bot launch buttons preserve destinations and media-first drafts keep their attachment',async()=>{

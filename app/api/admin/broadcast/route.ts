@@ -2,7 +2,7 @@ import {authorizeAdmin} from '@/lib/admin-auth';
 import {apiError} from '@/lib/server-services';
 import {telegram,miniLink,TelegramRejectedError,mainMiniAppReady,requireDirectMiniApp} from '@/lib/telegram-server';
 import {announcementChannel} from '@/lib/channel-server';
-import {albumCaptionLength,CHANNEL_ALBUM_MAX,postActions,postText,postCaptionLength,telegramPhotoAlbum} from '@/lib/channel-post';
+import {CHANNEL_ALBUM_MAX,postActions,postCaptionLength,telegramChannelPost} from '@/lib/channel-post';
 import {CHANNEL_MEDIA_BUCKET,MEDIA_CAPTION_LIMIT,channelMediaSpec,channelMediaType} from '@/lib/channel-media';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
@@ -18,10 +18,9 @@ function attachments(post:StoredMedia):MediaItem[] {
  return [{path:post.media_path,mime:post.media_mime,size:post.media_size,type:post.media_type}];
 }
 
-function checkCaption(media:MediaItem[],title:string,body:string,therapist:number|null) {
+function checkCaption(media:MediaItem[],title:string,body:string) {
  if(!media.length)return;
- const length=media.length>1?albumCaptionLength(title,body,therapist):postCaptionLength(title,body);
- if(length>MEDIA_CAPTION_LIMIT)throw new Error('Shorten the caption to fit Telegram’s 1,024-character limit, including the heading, footer and any album links.');
+ if(postCaptionLength(title,body)>MEDIA_CAPTION_LIMIT)throw new Error('Shorten the caption to 1,024 characters, including the heading and footer.');
 }
 
 async function verifiedMedia(db:SupabaseClient,item:MediaItem) {
@@ -114,7 +113,7 @@ export async function POST(request:Request) {
     const {data:post}=await db.from('channel_posts').select('*').eq('id',id).eq('actor',user.id).eq('status','draft').single();
     if(!post)throw new Error('Draft not found. Create a new preview.');
     const media=attachments(post);
-    checkCaption(media,title,body,therapist);
+    checkCaption(media,title,body);
     await Promise.all(media.map(item=>verifiedMedia(db,item)));
     const {data:saved}=await db.from('channel_posts').update({title,body,therapist_id:therapist}).eq('id',id).eq('status','draft').eq('media_items',JSON.stringify(post.media_items)).select('id').throwOnError();
     if(!saved?.length)throw new Error('This draft was already submitted.');
@@ -128,24 +127,17 @@ export async function POST(request:Request) {
   if(post.status==='published')return Response.json({ok:true,messageId:post.telegram_message_id});
   await requireDirectMiniApp();
   const items=attachments(post);
-  checkCaption(items,post.title,post.body,post.therapist_id);
+  checkCaption(items,post.title,post.body);
   const media=await Promise.all(items.map(item=>verifiedMedia(db,item)));
+  const {method,payload}=telegramChannelPost(channel,media,post.title,post.body,post.therapist_id,miniLink);
   const claimPost=db.from('channel_posts').update({status:'publishing'}).eq('id',post.id).eq('status','draft')
    .eq('title',post.title).eq('body',post.body).eq('media_items',JSON.stringify(post.media_items));
   const {data:claim}=await (post.therapist_id===null?claimPost.is('therapist_id',null):claimPost.eq('therapist_id',post.therapist_id)).select('id');
   if(!claim?.length)throw new Error('This post was already submitted. Check the channel before publishing again.');
-  const formatted=postText(post.title,post.body);
-  const single=media[0];
-  const payload={chat_id:channel,parse_mode:'HTML',reply_markup:{inline_keyboard:postActions(post.therapist_id).map(row=>row.map(button=>({text:button.text,url:miniLink(button.path)})))},...(single?{[single.type]:single.url,caption:formatted,...(single.type==='video'?{supports_streaming:true}:{})}:{text:formatted})};
   let messageId:number;
   try {
-   if(media.length>1) {
-    const result=await telegram('sendMediaGroup',{chat_id:channel,media:telegramPhotoAlbum(media.map(item=>item.url),post.title,post.body,post.therapist_id,miniLink)});
-    messageId=result?.[0]?.message_id;
-   }else{
-    const result=await telegram(single?(single.type==='photo'?'sendPhoto':'sendVideo'):'sendMessage',payload);
-    messageId=result?.message_id;
-   }
+   const result=await telegram(method,payload);
+   messageId=result?.message_id;
    if(!Number.isSafeInteger(messageId))throw new Error('Telegram response did not include a message ID.');
   }
   catch(error) {
