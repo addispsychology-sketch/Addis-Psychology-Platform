@@ -70,13 +70,13 @@ function profilePhoto(settings: Record<string, unknown> | null) {
         return undefined;
     }
 }
-export async function showTherapistCards(ctx: CareContext, onlineOnly: boolean, offset = 0) {
+export async function showTherapistCards(ctx: CareContext, onlineOnly: boolean, offset = 0,languageFilter?:string) {
     const t = languages(ctx.language);
     const { data, error } = await ctx.db.from('practitioners').select('id,profile,settings,last_seen_at').eq('approved', true).order('id').limit(100);
     if (error)
         throw error;
     const online = (p: NonNullable<typeof data>[number]) => p.settings?.presence === 'available' && !!p.last_seen_at && Date.now() - Date.parse(p.last_seen_at) < 120000;
-    const people = (data || []).filter(p => !onlineOnly || online(p)).sort((a, b) => Number(online(b)) - Number(online(a)));
+    const people = (data || []).filter(p => (!onlineOnly || online(p))&&(!languageFilter||p.profile?.languages?.some?.((language:unknown)=>typeof language==='string'&&language.toLowerCase()===languageFilter.toLowerCase()))).sort((a, b) => Number(online(b)) - Number(online(a)));
     const flow = newFlow('directory');
     flow.offset = offset;
     const next = { ...ctx, flow };

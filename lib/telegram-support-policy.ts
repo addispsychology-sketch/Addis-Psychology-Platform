@@ -90,7 +90,7 @@ export function supportQuestion(text:string, previousTopic?: SupportTopic|null, 
   }
   const languageFilter=(['Amharic','English','Oromiffa','Tigrinya','Somali'] as const).find(language=>
     value.toLowerCase().includes(language.toLowerCase()) || language==='Amharic'&&/አማርኛ/u.test(value));
-  return {topics,packageKind,languageFilter,onlineOnly:/\b(?:online now|today|right now|available now|available therapists?|who is available|who is online)\b|አሁን|ዛሬ/iu.test(value)&&!/\b(?:tomorrow|next week)\b/iu.test(value)};
+  return {topics,packageKind,languageFilter,onlineOnly:/\b(?:online now|today|right now|available now|available therapists?|therapists? (?:is |are )?(?:available|online)|who(?: is|'s) (?:available|online))\b|አሁን|ዛሬ/iu.test(value)&&!/\b(?:tomorrow|next week)\b/iu.test(value)};
 }
 
 export function urgentSafety(text:string) {

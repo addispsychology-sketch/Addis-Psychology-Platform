@@ -267,7 +267,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
     return {flow,last_topic:'packages',...(question.packageKind?{package_kind:question.packageKind}:{}),mode:state.mode==='new'?'offered':state.mode};
   }
   if(topics.includes('therapists')||topics.includes('booking')) {
-    const flow=await showTherapistCards(care,question.onlineOnly);
+    const flow=await showTherapistCards(care,question.onlineOnly,0,question.languageFilter);
     return {flow,last_topic:topics.includes('booking')?'booking':'therapists',mode:state.mode==='new'?'offered':state.mode};
   }
   if(topics.includes('wallet')){
