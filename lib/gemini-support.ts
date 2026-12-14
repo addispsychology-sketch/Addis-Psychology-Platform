@@ -17,24 +17,26 @@ async function generate(instructions:string, parts:Record<string,unknown>[], res
         ...(responseSchema?{responseMimeType:'application/json',responseSchema}:{}),
       },
     });
-    const signal=AbortSignal.timeout(9_000);
-    const request=(model:string)=>fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
-      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body,cache:'no-store',signal,
-    });
-    let response=await request(configured);
-    if(response.status===404 && configured!==ALTERNATE_MODEL) {
-      await response.body?.cancel();
+    const deadline=AbortSignal.timeout(14_000);
+    const request=async(model:string)=>{
+      const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
+        method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body,cache:'no-store',signal:AbortSignal.any([deadline,AbortSignal.timeout(7_000)]),
+      });
+      if(!response.ok){await response.body?.cancel();return {status:response.status,output:null};}
+      const data=await response.json();
+      const output=data.candidates?.[0]?.content?.parts?.filter((part:{text?:string;thought?:boolean})=>typeof part.text==='string'&&!part.thought)
+        .map((part:{text:string})=>part.text).join('').trim();
+      return {status:200,output:output?(responseSchema?JSON.parse(output):output):null};
+    };
+    let response=await request(configured).catch(()=>null);
+    if((!response||[404,502,503,504].includes(response.status)) && configured!==ALTERNATE_MODEL&&!deadline.aborted) {
       response=await request(ALTERNATE_MODEL);
     }
-    if(!response.ok){
-      console.warn('Gemini support request failed.',{status:response.status});
+    if(!response||response.status!==200||!response.output){
+      console.warn('Gemini support request failed.',{status:response?.status||'timeout'});
       return null;
     }
-    const data=await response.json();
-    const output=data.candidates?.[0]?.content?.parts?.filter((part:{text?:string;thought?:boolean})=>typeof part.text==='string'&&!part.thought)
-      .map((part:{text:string})=>part.text).join('').trim();
-    if(!output) return null;
-    return responseSchema?JSON.parse(output):output;
+    return response.output;
   } catch {
     console.warn('Gemini support did not return a usable response.');
     return null;

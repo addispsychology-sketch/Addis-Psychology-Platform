@@ -223,6 +223,19 @@ test('Telegram support formatting escapes HTML and preserves only bold and itali
  assert.equal(module.supportHtml('**Welcome** *back* <script> & me'),'<b>Welcome</b> <i>back</i> &lt;script&gt; &amp; me');
 });
 
+test('Gemini retries one unavailable model and respects a quota rejection',async()=>{
+ const source=ts.transpileModule(readFileSync(new URL('../lib/gemini-support.ts',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,''),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+ const code='export function create(fetch){const SUPPORT_TOPICS=[];'+source.replace(/^export /gm,'').replace(/^\{\};/gm,'')+';return composeSupportReply;}';
+ const create=(await import('data:text/javascript,'+encodeURIComponent(code))).create;
+ const previous=process.env.GEMINI_API_KEY;process.env.GEMINI_API_KEY='synthetic-test-key';const calls=[];
+ try {
+   const reply=create(async url=>{calls.push(url);return calls.length===1?new Response('',{status:503}):Response.json({candidates:[{content:{parts:[{text:'Welcome!'}]}}]});});
+   assert.equal(await reply('en','Welcome them.','Welcome!'),'Welcome!');assert.equal(calls.length,2);assert.match(calls[1],/gemini-3\.1-flash-lite/);
+   const limitedCalls=[];const limited=create(async url=>{limitedCalls.push(url);return new Response('',{status:429});});
+   assert.equal(await limited('en','Welcome them.','Welcome!'),null);assert.equal(limitedCalls.length,1);
+ }finally{if(previous===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=previous;}
+});
+
 test('broadcasts keep the media, Mini App row, and direct discussion button in one post',async()=>{
  const source=stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'));
  const {telegramChannelPost,telegramChannelEdit,postKeyboard}=await import('data:text/javascript,'+encodeURIComponent(source));
