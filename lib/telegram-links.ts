@@ -1,4 +1,4 @@
-const platformRoutes = /^\/(?:account|appointments|therapists|register|portal|chat|packages|schedule|wallet|admin)(?:[/?]|$)/;
+const platformRoutes = /^\/(?:account|appointments|assessments|therapists|register|portal|chat|packages|schedule|wallet|admin)(?:[/?]|$)/;
 
 function safePath(path: string) {
   if ((path === '/' || platformRoutes.test(path)) && !/[\\#\r\n]/.test(path)) return path;

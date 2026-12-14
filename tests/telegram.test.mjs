@@ -5,17 +5,28 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
-test('business messages require the configured owner and consent, with deterministic receipts and human handoff',async()=>{
- const source=readFileSync(new URL('../lib/telegram-business-support.ts',import.meta.url),'utf8')
-  .replace(/^import\s+(?:[\s\S]*?\sfrom\s+)?'[^']+';\r?\n/gm,'');
- const js=ts.transpileModule(source.replace('export async function handleTelegramBusinessMessage','async function handleTelegramBusinessMessage'),{
-  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext},
- }).outputText.replace(/^export \{\};\s*$/m,'');
- const module=await import('data:text/javascript,'+encodeURIComponent(`export function create(d){const {createHash,after,serviceDb,siteUrl,telegram,deliverNotifications,classifySupportQuestion,extractReceiptClues,MAX_PROOF_BYTES,proofType,exactIntent,localize,needsHuman,packageLines,PACKAGE_LABELS,SUPPORT_RECEIPT_BUCKET,supportLanguage,fetch}=d; ${js}\nreturn handleTelegramBusinessMessage;}`));
- const state={mode:'new',language:'en',consent_until:null,package_kind:null,lease_token:'test'};
- const calls=[], queued=[], uploads=[], classified=[], ocr=[];
+test('Secretary chat answers on arrival, follows package context, and routes files and urgent care safely',async()=>{
+ const loadLibrary=async(file,names,deps)=>{
+  const source=readFileSync(new URL('../lib/'+file+'.ts',import.meta.url),'utf8')
+   .replace(/^import\s+(?:[\s\S]*?\sfrom\s+)?'[^']+';\r?\n/gm,'')
+   .replace(/^export /gm,'');
+  const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}})
+   .outputText.replace(/^export \{\};\s*$/m,'');
+  const url='data:text/javascript,'+encodeURIComponent('export function create(deps){const {'+Object.keys(deps).join(',')+
+   '}=deps;'+compiled+'\nreturn {'+names+'};}');
+  return (await import(url)).create(deps);
+ };
+ const policy=await loadLibrary('telegram-support-policy','localize,packageLines,PACKAGE_LABELS,SUPPORT_RECEIPT_BUCKET,supportLanguage,supportQuestion,urgentSafety,needsHuman',{
+  bundles:[{id:'text',texts:100,voiceSeconds:0},{id:'voice',texts:0,voiceSeconds:3600},{id:'comprehensive',texts:250,voiceSeconds:900},{id:'combined',texts:100,voiceSeconds:3600}],
+  PACKAGE_PRINCIPAL:{text:30_000,voice:72_000,comprehensive:93_000,combined:102_000},
+  serviceFee:principal=>principal*0.05,moneyCents:cents=>(cents/100).toFixed(2)+' ETB',
+ });
+ const content=await loadLibrary('telegram-support-replies','supportButton,topicReply',policy);
+ const state={mode:'new',language:'en',consent_until:null,package_kind:null,last_topic:null,lease_token:'test'};
+ const calls=[],queued=[],uploads=[],drafts=[],ocr=[];
  let owner=999;
  let ownerUsername;
+ let modelUnavailable=false;
  const bindings=new Map();
  const db={
   rpc:()=>({maybeSingle:async()=>({data:{...state},error:null})}),
@@ -33,66 +44,83 @@ test('business messages require the configured owner and consent, with determini
   },
   storage:{from:()=>({upload:async (...args)=>{uploads.push(args);return {error:null};}})},
  };
- const handle=module.create({
-  createHash:(await import('node:crypto')).createHash, after:()=>{}, serviceDb:()=>db, siteUrl:path=>'https://example.com'+path,
+ const {handleTelegramBusinessMessage:handle}=await loadLibrary('telegram-business-support','handleTelegramBusinessMessage',{
+  ...policy,...content, createHash:(await import('node:crypto')).createHash, after:()=>{},
+  serviceDb:()=>db, getPublicSupabase:()=>null, siteUrl:path=>'https://example.com'+path,
+  miniLink:path=>'https://t.me/test_bot?startapp='+Buffer.from(path).toString('base64url'),
   telegram:async(method,payload)=>{
    if(method==='getBusinessConnection')return {id:'connection',user:{id:owner,username:ownerUsername},is_enabled:true,rights:{can_reply:true}};
    if(method==='getFile')return {file_path:'documents/receipt.pdf'};
    calls.push([method,payload]);
   },
-  deliverNotifications:async()=>{}, classifySupportQuestion:async question=>{classified.push(question);return {intent:'package_text',languageFilter:''};},
+  deliverNotifications:async()=>{},
+  composeSupportReply:async (language,brief,facts)=>{
+   drafts.push({language,brief,facts});
+   return modelUnavailable?null:facts;
+  },
   extractReceiptClues:async file=>{ocr.push(file);return 'AI reading for review.';},
   MAX_PROOF_BYTES:3_145_728, proofType:()=>{throw new Error('Expected PDF');},
-  exactIntent:text=>text==='receipt'?'receipt':null, localize:(lang,en)=>en, needsHuman:()=>false, packageLines:()=> 'Write it out · 100 texts · 315.00 ETB',
-  PACKAGE_LABELS:{text:'Write it out'}, SUPPORT_RECEIPT_BUCKET:'telegram-support-receipts', supportLanguage:()=> 'en',
   fetch:async()=>new Response('%PDF-1.7 synthetic test receipt'),
  });
- const previous=process.env.TELEGRAM_SUPPORT_OWNER_ID;
- const previousUsername=process.env.TELEGRAM_SUPPORT_OWNER_USERNAME;
- const previousAdmin=process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID;
- const previousToken=process.env.TELEGRAM_BOT_TOKEN;
- process.env.TELEGRAM_SUPPORT_OWNER_ID='101';
- process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID='101';
- process.env.TELEGRAM_BOT_TOKEN='test';
+ const env={
+  TELEGRAM_SUPPORT_OWNER_ID:'101',TELEGRAM_SUPPORT_OWNER_USERNAME:'@Test_Support',
+  TELEGRAM_SUPPORT_ADMIN_CHAT_ID:'101',GEMINI_SUPPORT_RECEIPT_READING:'',TELEGRAM_BOT_TOKEN:'test',
+ };
+ const previous=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+ Object.assign(process.env,env);
  let messageId=0;
  const message=(text,extra={})=>({business_connection_id:'connection',message_id:++messageId,date:Math.floor(Date.now()/1000),
   chat:{id:123,type:'private'},from:{id:123},text,...extra});
+ const latest=()=>calls.at(-1)[1];
  try {
   await handle(message('Hello'));
   assert.equal(calls.length,0);
   owner=101;
-  await handle(message('Would like help finding a text plan'));
-  assert.equal(classified.length,0);
-  assert.match(calls.at(-1)[1].text,/Google Gemini/);
-  assert.equal(calls.at(-1)[1].business_connection_id,'connection');
+  await handle(message('Hi, I mostly send voice notes. What do they cost and how do I book an appointment? My name is PRIVATE_CUSTOMER.'));
+  assert.equal(drafts.length,1);
+  assert.match(drafts[0].facts,/therapist.*appointment/i);
+  assert.doesNotMatch(drafts[0].facts,/PRIVATE_CUSTOMER/);
+  assert.match(latest().text,/756\.00 ETB/);
+  assert.match(latest().text,/Google Gemini|Gemini-assisted/);
+  assert.equal(latest().business_connection_id,'connection');
+  assert.ok(latest().reply_markup.inline_keyboard.flat().some(({url})=>url.endsWith(Buffer.from('/packages?kind=voice').toString('base64url'))));
   await handle(message('AI'));
   assert.equal(state.mode,'ai');
-  await handle(message('Would like help finding a text plan'));
-  assert.equal(classified.length,1);
-  assert.match(calls.at(-1)[1].text,/315\.00 ETB/);
-  await handle(message('receipt'));
+  assert.equal(drafts.length,2);
+  modelUnavailable=true;
+  await handle(message('Mostly voice notes, what do you recommend?'));
+  await handle(message('How much?'));
+  assert.equal(state.package_kind,'voice');
+  assert.match(latest().text,/60 voice minutes · 756\.00 ETB/);
+  assert.doesNotMatch(latest().text,/What would you like help with/);
+  modelUnavailable=false;
+  await handle(message('በአማርኛ፣ ስለ ቀጠሮ ልጠይቅ።'));
+  assert.equal(drafts.at(-1).language,'am');
+  assert.match(latest().text,/ቀጠሮ/);
+  await handle(message('I already paid. How do I send my receipt?'));
   assert.equal(state.mode,'receipt');
   await handle(message(undefined,{document:{file_id:'synthetic'}}));
-  assert.equal(ocr.length,1);
+  assert.equal(ocr.length,0);
   assert.equal(uploads.length,1);
   assert.equal(queued[0].kind,'telegram_support');
   assert.equal(queued[0].admin_chat_id,101);
   assert.match(queued[0].support_proof_path,/\.pdf$/);
-  assert.match(calls.at(-1)[1].text,/follow up.*checked/);
+  assert.match(latest().text,/check the transfer and follow up/);
   assert.equal(state.mode,'human');
+  const replies=calls.length;
   await handle(message('anything else'));
-  assert.equal(classified.length,1);
+  assert.equal(calls.length,replies);
   await handle(message('/resume_ai',{from:{id:101},sender_business_bot:{id:502}}));
   assert.equal(state.mode,'human');
   await handle(message('/resume_ai',{from:{id:101}}));
-  assert.equal(state.mode,'new');
-  await handle(message('receipt'));
-  await handle(message(undefined,{document:{file_id:'synthetic-human-only'}}));
-  assert.equal(ocr.length,1);
-  assert.equal(queued.length,2);
+  const modelCalls=drafts.length;
+  await handle(message('I want to kill myself'));
+  assert.equal(drafts.length,modelCalls);
+  assert.match(latest().text,/local emergency services|ድንገተኛ አገልግሎት/);
+  assert.match(queued.at(-1).summary,/Urgent safety concern/);
+  assert.equal(state.mode,'human');
 
   delete process.env.TELEGRAM_SUPPORT_OWNER_ID;
-  process.env.TELEGRAM_SUPPORT_OWNER_USERNAME='@Test_Support';
   owner=202;
   ownerUsername='different_account';
   state.mode='new';
@@ -109,7 +137,7 @@ test('business messages require the configured owner and consent, with determini
   assert.equal(state.mode,'new');
   assert.equal(bindings.get('test_support').telegram_id,202);
  } finally {
-  for(const [key,value] of Object.entries({TELEGRAM_SUPPORT_OWNER_ID:previous,TELEGRAM_SUPPORT_OWNER_USERNAME:previousUsername,TELEGRAM_SUPPORT_ADMIN_CHAT_ID:previousAdmin,TELEGRAM_BOT_TOKEN:previousToken})) {
+  for(const [key,value] of Object.entries(previous)) {
    if(value===undefined) delete process.env[key];else process.env[key]=value;
   }
  }

@@ -1,10 +1,18 @@
 import nodemailer from 'nodemailer';
 import { equalSecret } from '@/lib/telegram-validation';
 import { serviceDb } from '@/lib/server-services';
+import { composeSupportReply } from '@/lib/gemini-support';
 
 // Read-only diagnostics, protected by the same server-only operations secret.
 export async function POST(request: Request) {
   if (!process.env.NOTIFICATION_JOB_SECRET || !equalSecret(request.headers.get('authorization') || '', `Bearer ${process.env.NOTIFICATION_JOB_SECRET}`)) return new Response('Unauthorized', { status: 401 });
+  const language=new URL(request.url).searchParams.get('gemini');
+  if(language==='en'||language==='am') {
+    const facts=language==='am'?'በአዲስ ሳይኮሎጂ የባለሙያዎችን ዝርዝር መመልከት ይችላሉ።':'You can browse therapist profiles in the Addis Psychology app.';
+    const sample=await composeSupportReply(language,'Friendly test reply about this public app feature.',facts);
+    return Response.json({gemini:sample?'responding':process.env.GEMINI_API_KEY?'no usable reply':'key missing',sample},
+      {status:sample?200:503,headers:{'Cache-Control':'no-store'}});
+  }
   const status: Record<string, string> = {};
   try {
     const { error } = await serviceDb().from('appointments').select('id', { head: true, count: 'exact' });
