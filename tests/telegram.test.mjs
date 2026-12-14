@@ -16,7 +16,7 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
    '}=deps;'+compiled+'\nreturn {'+names+'};}');
   return (await import(url)).create(deps);
  };
- const policy=await loadLibrary('telegram-support-policy','localize,packageLines,PACKAGE_LABELS,SUPPORT_RECEIPT_BUCKET,supportLanguage,supportQuestion,urgentSafety,needsHuman',{
+ const policy=await loadLibrary('telegram-support-policy','localize,packageLines,PACKAGE_LABELS,publicSupportQuestion,SUPPORT_RECEIPT_BUCKET,supportLanguage,supportQuestion,urgentSafety,needsHuman',{
   bundles:[{id:'text',texts:100,voiceSeconds:0},{id:'voice',texts:0,voiceSeconds:3600},{id:'comprehensive',texts:250,voiceSeconds:900},{id:'combined',texts:100,voiceSeconds:3600}],
   PACKAGE_PRINCIPAL:{text:30_000,voice:72_000,comprehensive:93_000,combined:102_000},
   serviceFee:principal=>principal*0.05,moneyCents:cents=>(cents/100).toFixed(2)+' ETB',
@@ -54,6 +54,8 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
    calls.push([method,payload]);
   },
   deliverNotifications:async()=>{},
+  understandSupportQuestion:async question=>question.includes('leaving recordings')
+    ? {topics:['packages'],packageKind:'voice',care:'support'}:null,
   composeSupportReply:async (language,brief,facts)=>{
    drafts.push({language,brief,facts});
    return modelUnavailable?null:facts;
@@ -94,6 +96,9 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   assert.match(latest().text,/60 voice minutes · 756\.00 ETB/);
   assert.doesNotMatch(latest().text,/What would you like help with/);
   modelUnavailable=false;
+  await handle(message('I prefer leaving recordings instead of typing. Which bundle suits that?'));
+  assert.equal(state.package_kind,'voice');
+  assert.match(latest().text,/756\.00 ETB/);
   await handle(message('በአማርኛ፣ ስለ ቀጠሮ ልጠይቅ።'));
   assert.equal(drafts.at(-1).language,'am');
   assert.match(latest().text,/ቀጠሮ/);

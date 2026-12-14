@@ -5,10 +5,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceDb, siteUrl } from './server-services';
 import { miniLink, telegram } from './telegram-server';
 import { deliverNotifications } from './notifications';
-import { composeSupportReply, extractReceiptClues } from './gemini-support';
+import { composeSupportReply, extractReceiptClues, understandSupportQuestion } from './gemini-support';
 import { MAX_PROOF_BYTES, proofType } from './payment-proof';
 import {
-  localize, needsHuman, PACKAGE_LABELS, SUPPORT_RECEIPT_BUCKET, supportLanguage, supportQuestion, urgentSafety,
+  localize, needsHuman, PACKAGE_LABELS, publicSupportQuestion, SUPPORT_RECEIPT_BUCKET, supportLanguage, supportQuestion, urgentSafety,
   type PackageKind, type SupportLanguage, type SupportTopic,
 } from './telegram-support-policy';
 import { supportButton, topicReply, type SupportButton, type SupportReplyPart } from './telegram-support-replies';
@@ -166,31 +166,43 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const text=(message.text||message.caption||'').trim();
   const t=(en:string,am:string)=>localize(lang,en,am);
   const button=(path:string,en:string,am:string)=>supportButton(lang,path,en,am);
-  const say=(reply:string,buttons:SupportButton[]=[])=>{
+  const say=async(reply:string,buttons:SupportButton[]=[],polish=true)=>{
     const unique=[...new Map(buttons.map(action=>[action.path,action])).values()].slice(0,3);
     const row=unique.map(({text,path})=>{
       try { return {text,url:miniLink(path)}; }
       catch { return {text,url:siteUrl(path)}; }
     });
+    const polished=polish?await composeSupportReply(lang,'Write a concise, warm acknowledgment using these confirmed facts.',reply):null;
     return telegram('sendMessage',{
-      business_connection_id:message.business_connection_id,chat_id:message.chat.id,text:reply,
+      business_connection_id:message.business_connection_id,chat_id:message.chat.id,text:polished||reply,
       link_preview_options:{is_disabled:true},...(row.length?{reply_markup:{inline_keyboard:[row.slice(0,2),...(row.length>2?[row.slice(2)]:[])]}}:{}),
     });
   };
 
-  if(urgentSafety(text)) {
+  const aiAllowed=!!state.consent_until&&Date.parse(state.consent_until)>Date.now();
+  const question=supportQuestion(text,state.last_topic,state.package_kind);
+  const safeQuestion=aiAllowed?publicSupportQuestion(text):'';
+  const understood=state.mode!=='human'&&safeQuestion&&!message.document&&!message.photo&&
+    !urgentSafety(text)&&!needsHuman(text)&&!/^\/?ai[.! ]*$/i.test(text)
+      ? await understandSupportQuestion(safeQuestion,state.last_topic,state.package_kind):null;
+  if(understood?.care==='support') {
+    if(understood.topics.length)question.topics=understood.topics;
+    if(understood.packageKind)question.packageKind=understood.packageKind;
+  }
+
+  if(urgentSafety(text)||understood?.care==='urgent') {
     // Deliver immediate guidance first, even if the private admin notification is unavailable.
     await say(t(
       'I’m glad you reached out. If you or someone else may be in immediate danger, call local emergency services or go to the nearest emergency department now. If you can, ask someone you trust to stay with you. Please don’t wait for a reply here.',
       'ስለደረሱን እናመሰግናለን። እርስዎ ወይም ሌላ ሰው አሁን አደጋ ላይ ከሆናችሁ፣ ወዲያውኑ ለአካባቢዎ ድንገተኛ አገልግሎት ይደውሉ ወይም ቅርብ ወደሆነ የሆስፒታል ድንገተኛ ክፍል ይሂዱ። ከቻሉ የሚያምኑትን ሰው አብሮዎት እንዲቆይ ይጠይቁ። እዚህ ምላሽ አይጠብቁ።',
-    ));
+    ),[],false);
     await queueHandoff(db,message,'Urgent safety concern. The automated reply directed the customer toward immediate local help. Check the support inbox.').catch(()=>console.warn('Urgent Telegram support handoff could not be queued.'));
     return {mode:'human',consent_until:null};
   }
 
   if(state.mode==='human') return {};
   const asksForPriority=/\b(?:need (?:someone|a therapist|help) (?:(?:right )?now|immediately|urgently|asap)|need (?:urgent|immediate) help|urgent (?:help|support)|therapist (?:asap|today)|need to talk (?:to someone )?(?:right )?now)\b|አስቸኳይ እርዳታ|አሁን ባለሙያ/iu.test(text);
-  if(asksForPriority||needsHuman(text)) {
+  if(asksForPriority||needsHuman(text)||understood?.care==='human') {
     const queued=await queueHandoff(db,message,asksForPriority?'Customer asked for prompt human support. Check the Addis inbox.':'Customer requested a person in the Addis support inbox.');
     const reply=queued
       ? t('I’ve flagged this for our team. A person can follow up here.','ለድጋፍ ቡድናችን አሳውቄአለሁ። የቡድኑ አባል እዚሁ ሊመልስልዎ ይችላል።')
@@ -201,8 +213,6 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   }
 
   const optedIn=/^\/?ai[.! ]*$/i.test(text);
-  const aiAllowed=!!state.consent_until&&Date.parse(state.consent_until)>Date.now();
-  const question=supportQuestion(text,state.last_topic,state.package_kind);
   const attachment=message.document||message.photo?.at(-1);
   const submittingReceipt=question.topics.includes('receipt');
   if(attachment&&(state.mode==='receipt'||submittingReceipt)) {
@@ -260,7 +270,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const brief=first&&topics.length?'This is a new conversation. Briefly welcome them and answer the substantive topics immediately.'
     :multiple?'They asked about several platform topics. Cover each supplied topic concisely.'
     :topics.length?'Answer this platform topic directly.':'Rephrase the supplied reply naturally without adding a menu.';
-  const draft=await composeSupportReply(lang,brief,fallback);
+  const draft=await composeSupportReply(lang,brief,fallback,safeQuestion||undefined);
   const answer=[draft||fallback];
   answer.push(...parts.flatMap(part=>part.details?[part.details]:[]));
   if(givingStatus) answer.push(await latestPayment(db,message.chat.id,lang));
@@ -272,7 +282,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   if(submittingReceipt&&receiptAvailable&&process.env.GEMINI_SUPPORT_RECEIPT_READING==='true'&&aiAllowed) {
     answer.push(t('If you want Gemini to read the document before staff review, add SCAN RECEIPT as its caption.','Gemini ለመምረጥ ከደረሰኞት ጋር SCAN RECEIPT ብለው ይጻፉ።'));
   }
-  await say(answer.join('\n\n'),buttons);
+  await say(answer.join('\n\n'),buttons,false);
   return {
     mode:receiptAvailable&&(submittingReceipt||state.mode==='receipt')?'receipt':optedIn?'ai':first?'offered':state.mode,
     ...(optedIn?{consent_until:new Date(Date.now()+CONSENT_MS).toISOString()}:{}),

@@ -1,7 +1,9 @@
 import nodemailer from 'nodemailer';
 import { equalSecret } from '@/lib/telegram-validation';
 import { serviceDb } from '@/lib/server-services';
-import { composeSupportReply } from '@/lib/gemini-support';
+import { composeSupportReply, understandSupportQuestion } from '@/lib/gemini-support';
+
+export const maxDuration = 30;
 
 // Read-only diagnostics, protected by the same server-only operations secret.
 export async function POST(request: Request) {
@@ -10,8 +12,10 @@ export async function POST(request: Request) {
   if(language==='en'||language==='am') {
     const facts=language==='am'?'በአዲስ ሳይኮሎጂ የባለሙያዎችን ዝርዝር መመልከት ይችላሉ።':'You can browse therapist profiles in the Addis Psychology app.';
     const sample=await composeSupportReply(language,'Friendly test reply about this public app feature.',facts);
-    return Response.json({gemini:sample?'responding':process.env.GEMINI_API_KEY?'no usable reply':'key missing',sample},
-      {status:sample?200:503,headers:{'Cache-Control':'no-store'}});
+    const understood=await understandSupportQuestion('I prefer leaving recordings instead of typing. Which bundle suits that?',null,null);
+    const routingReady=understood?.topics.includes('packages')&&understood.packageKind==='voice';
+    return Response.json({gemini:sample?'responding':process.env.GEMINI_API_KEY?'no usable reply':'key missing',sample,routingReady},
+      {status:sample&&routingReady?200:503,headers:{'Cache-Control':'no-store'}});
   }
   const status: Record<string, string> = {};
   try {
