@@ -19,7 +19,7 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
  const [busy,setBusy]=useState<'upload'|'remove'|'preview'|'publish'|'connection'|null>(null);
  const [media,setMedia]=useState<Attachment[]>([]);
  const previewUrls=useRef(new Set<string>());
- const [channel,setChannel]=useState<{title:string;canPost:boolean;canLaunch:boolean}|null>(null);
+ const [channel,setChannel]=useState<{title:string;canPost:boolean;canLaunch:boolean;discussionUrl?:string|null}|null>(null);
  const [connectionError,setConnectionError]=useState(false);
  const [publishedRefresh,setPublishedRefresh]=useState(0);
  useEffect(()=>{
@@ -115,7 +115,7 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
   }catch(error){setStatus(error instanceof Error?error.message:'Please try again.');}
   finally{setBusy(null);}
  }
- const actions=postActions(kind==='therapist' && therapist?Number(therapist):null);
+ const actions=postActions(kind==='therapist' && therapist?Number(therapist):null,channel?.discussionUrl);
  const album=media.length>1;
  const captionLength=postCaptionLength(title.trim(),body.trim());
  const tooLong=media.length>0&&captionLength>MEDIA_CAPTION_LIMIT;
@@ -153,7 +153,11 @@ export default function AdminBroadcast({people,adminRequest}:{people:Therapist[]
     <span>{album?`${media.length} PHOTOS`:media[0].type==='video'?'VIDEO':'PHOTO'}</span>
    </div>}
    <strong className="telegram-brand">ADDIS PSYCHOLOGY</strong><em>ድጋፍ። በእርስዎ ምርጫ።</em><h3>{title}</h3><p>{body}</p><footer>Professional support. Space to be heard.</footer></article>
-   <div className="telegram-preview-buttons">{actions.map((row,i)=><div key={i}>{row.map(b=><span key={b.path+b.text}>{b.text} ↗</span>)}</div>)}</div>
+   <div className="telegram-preview-buttons">{actions.map((row,i)=><div key={i}>{row.map(button=>
+    'url' in button
+     ? <a key={button.text} href={button.url} target="_blank" rel="noopener noreferrer">{button.text} ↗</a>
+     : <span key={button.text}>{button.text} ↗</span>
+   )}</div>)}</div>
    <small className="studio-preview-note">{album?'Photos, caption and buttons appear together in one Telegram post.':'Save the preview after each change.'}</small></div></div>
   <PublishedBroadcasts request={request} refresh={publishedRefresh}/>
  </section>;

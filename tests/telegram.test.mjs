@@ -5,12 +5,13 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
-test('multi-photo broadcasts include one caption and the original Mini App buttons in one request',async()=>{
+test('broadcasts keep the media, Mini App row, and direct discussion button in one post',async()=>{
  const source=stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'));
- const {telegramChannelPost,telegramChannelEdit}=await import('data:text/javascript,'+encodeURIComponent(source));
+ const {telegramChannelPost,telegramChannelEdit,postKeyboard}=await import('data:text/javascript,'+encodeURIComponent(source));
  const link=path=>'https://t.me/test_bot?startapp='+encodeURIComponent(path);
+ const discussion='https://t.me/+test-invite';
  const photos=['https://example.com/first.png?token=abc&download=true','https://example.com/second.png','https://example.com/third.png'].map(url=>({type:'photo',url}));
- const compose=(media,therapist=null)=>telegramChannelPost('-1001234567',media,'Support & care','A shared caption\n<Keep reading>',therapist,link);
+ const compose=(media,therapist=null)=>telegramChannelPost('-1001234567',media,'Support & care','A shared caption\n<Keep reading>',therapist,link,undefined,discussion);
  const {method,payload}=compose(photos);
  assert.equal(method,'sendRichMessage');
  assert.equal(payload.chat_id,'-1001234567');
@@ -22,11 +23,13 @@ test('multi-photo broadcasts include one caption and the original Mini App butto
  assert.match(payload.rich_message.html,/A shared caption<br>&lt;Keep reading&gt;/);
  assert.doesNotMatch(payload.rich_message.html,/<a\b|startapp=/);
  assert.deepEqual(payload.reply_markup.inline_keyboard,[
-  [{text:'Open Addis Platform',url:link('/')}],
-  [{text:'Find your psychologist',url:link('/therapists')}],
+  [{text:'Open Addis Platform',url:link('/')},{text:'Find your psychologist',url:link('/therapists')}],
+  [{text:'Discussion',url:discussion}],
  ]);
  assert.deepEqual(compose(photos,23).payload.reply_markup.inline_keyboard.flat().map(button=>button.url),
-  [link('/chat?therapist=23'),link('/chat?therapist=23'),link('/schedule/23')]);
+  [link('/chat?therapist=23'),link('/chat?therapist=23'),link('/schedule/23'),discussion]);
+ assert.deepEqual(postKeyboard(null,link,'https://t.me.evil.example/+invalid'),[payload.reply_markup.inline_keyboard[0]]);
+ assert.deepEqual(postKeyboard(null,link,'https://t.me/group_name?startapp=mini'),[payload.reply_markup.inline_keyboard[0]]);
  for(const [media,expectedMethod] of [[[],'sendMessage'],[photos.slice(0,1),'sendPhoto'],[[{type:'video',url:'https://example.com/one.mp4'}],'sendVideo']]){
   const post=compose(media);
   assert.equal(post.method,expectedMethod);
@@ -35,14 +38,14 @@ test('multi-photo broadcasts include one caption and the original Mini App butto
  assert.throws(()=>compose(Array(11).fill(photos[0])),/up to 10 photos/);
  assert.throws(()=>compose([...photos,{type:'video',url:'https://example.com/one.mp4'}]),/up to 10 photos/);
  const style={showBranding:false,boldBody:true};
- const edit=telegramChannelEdit(507,'-1001234567',photos,'Headline','First passage\n\nSecond passage',null,link,style);
+ const edit=telegramChannelEdit(507,'-1001234567',photos,'Headline','First passage\n\nSecond passage',null,link,style,discussion);
  assert.equal(edit.method,'editMessageText');
  assert.equal(edit.payload.message_id,507);
  assert.deepEqual(edit.payload.reply_markup,payload.reply_markup);
  assert.match(edit.payload.rich_message.html,/<\/tg-collage><p><b>Headline<\/b><br><br><b>First passage<br><br>Second passage<\/b><br><br><b>Professional support/);
  assert.doesNotMatch(edit.payload.rich_message.html,/ADDIS PSYCHOLOGY|ድጋፍ/);
  for(const single of [photos.slice(0,1),[{type:'video',url:'https://example.com/one.mp4'}]]){
-  const captionEdit=telegramChannelEdit(506,'-1001234567',single,'Headline','New caption',null,link,style);
+  const captionEdit=telegramChannelEdit(506,'-1001234567',single,'Headline','New caption',null,link,style,discussion);
   assert.equal(captionEdit.method,'editMessageCaption');
   assert.equal(captionEdit.payload.message_id,506);
   assert.equal('photo' in captionEdit.payload||'video' in captionEdit.payload,false);
@@ -76,6 +79,7 @@ test('bot launch buttons preserve destinations and media-first drafts keep their
  let configured=false;
  const handler=create.create({randomUUID,serviceDb:()=>db,siteUrl:path=>origin+path,miniLink:path=>miniAppLink('test_bot',path),privateAppButton:(text,path)=>({text,web_app:{url:origin+path}}),telegram:async(method,payload)=>{calls.push({method,payload});return {message_id:42};},TelegramRejectedError:class extends Error{},requireDirectMiniApp:async()=>{if(!configured)throw new Error('Main app missing');},normalizePhone:()=>{},announcementChannel:async()=>'-1001234567',postText,postActions,postCaptionLength,MEDIA_CAPTION_LIMIT:1024});
  const prior=process.env.TELEGRAM_ADMIN_IDS;process.env.TELEGRAM_ADMIN_IDS='123456';
+ const previousDiscussion=process.env.TELEGRAM_DISCUSSION_URL;process.env.TELEGRAM_DISCUSSION_URL='https://t.me/discussion_group';
  const message=fields=>({update_id:1,message:{chat:{id:123456,type:'private'},from:{id:123456},...fields}});
  try{
   await handler(message({text:'/start'}));
@@ -88,6 +92,7 @@ test('bot launch buttons preserve destinations and media-first drafts keep their
   assert.equal(preview.payload.video,'private-test-video');assert.equal(preview.payload.supports_streaming,true);
   assert.ok(preview.payload.caption.includes('<b>Community check-in</b>'));
   assert.equal(preview.payload.reply_markup.inline_keyboard[0][0].web_app.url,origin+'/');
+  assert.deepEqual(preview.payload.reply_markup.inline_keyboard.at(-1),[{text:'Discussion',url:'https://t.me/discussion_group'}]);
   const draft=tables.get('telegram_admin_drafts')[0].draft;
   await handler({update_id:2,callback_query:{id:'callback',from:{id:123456},data:'publish:'+draft.id,message:{chat:{id:123456,type:'private'},from:{id:1,is_bot:true}}}});
   assert.equal(calls.filter(call=>call.method==='sendVideo'&&call.payload.chat_id==='-1001234567').length,0);
@@ -96,8 +101,13 @@ test('bot launch buttons preserve destinations and media-first drafts keep their
   await handler({update_id:3,callback_query:{id:'callback2',from:{id:123456},data:'publish:'+draft.id,message:{chat:{id:123456,type:'private'},from:{id:1,is_bot:true}}}});
   const published=calls.findLast(call=>call.method==='sendVideo');
   assert.equal(published.payload.chat_id,'-1001234567');
-  assert.equal(published.payload.reply_markup.inline_keyboard[0][0].url,'https://t.me/test_bot?startapp=Lw');
- }finally{if(prior===undefined)delete process.env.TELEGRAM_ADMIN_IDS;else process.env.TELEGRAM_ADMIN_IDS=prior;}
+  assert.deepEqual(published.payload.reply_markup.inline_keyboard.map(row=>row.map(button=>button.url)),[
+   [miniAppLink('test_bot','/'),miniAppLink('test_bot','/therapists')],['https://t.me/discussion_group'],
+  ]);
+ }finally{
+  if(prior===undefined)delete process.env.TELEGRAM_ADMIN_IDS;else process.env.TELEGRAM_ADMIN_IDS=prior;
+  if(previousDiscussion===undefined)delete process.env.TELEGRAM_DISCUSSION_URL;else process.env.TELEGRAM_DISCUSSION_URL=previousDiscussion;
+ }
 });
 
 test('payment attachment and booking notifications use the private admin chat',async()=>{

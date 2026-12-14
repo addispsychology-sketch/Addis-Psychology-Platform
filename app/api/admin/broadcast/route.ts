@@ -2,7 +2,7 @@ import {authorizeAdmin} from '@/lib/admin-auth';
 import {apiError} from '@/lib/server-services';
 import {telegram,miniLink,TelegramRejectedError,mainMiniAppReady,requireDirectMiniApp} from '@/lib/telegram-server';
 import {announcementChannel} from '@/lib/channel-server';
-import {CHANNEL_ALBUM_MAX,escapeTelegram,postActions,postCaptionLength,postText,telegramChannelEdit,telegramChannelPost,type CaptionStyle} from '@/lib/channel-post';
+import {CHANNEL_ALBUM_MAX,escapeTelegram,postActions,postCaptionLength,postText,telegramChannelEdit,telegramChannelPost,telegramDiscussionUrl,type CaptionStyle} from '@/lib/channel-post';
 import {CHANNEL_MEDIA_BUCKET,MEDIA_CAPTION_LIMIT,channelMediaSpec,channelMediaType} from '@/lib/channel-media';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
@@ -64,7 +64,7 @@ async function verifiedMedia(db:SupabaseClient,item:MediaItem) {
 }
 
 async function updateTelegramPost(post:PublishedPost,channel:string,media:{type:'photo'|'video';url:string}[],title:string,body:string,style:CaptionStyle) {
- const edit=telegramChannelEdit(post.telegram_message_id,channel,media,title,body,post.therapist_id,miniLink,style);
+ const edit=telegramChannelEdit(post.telegram_message_id,channel,media,title,body,post.therapist_id,miniLink,style,process.env.TELEGRAM_DISCUSSION_URL);
  try {
   const result=await telegram(edit.method,edit.payload);
   if(result?.message_id!==post.telegram_message_id)throw new Error('Telegram did not confirm the edit. Check the channel and try again.');
@@ -97,7 +97,12 @@ export async function GET(request:Request) {
   const channel=await announcementChannel();
   const [chat,bot]=await Promise.all([telegram('getChat',{chat_id:channel}),telegram('getMe',{})]);
   const member=await telegram('getChatMember',{chat_id:channel,user_id:bot.id});
-  return Response.json({title:chat.title,canPost:member.status==='creator' || member.status==='administrator' && member.can_post_messages===true,canLaunch:mainMiniAppReady(bot)});
+  return Response.json({
+   title:chat.title,
+   canPost:member.status==='creator' || member.status==='administrator' && member.can_post_messages===true,
+   canLaunch:mainMiniAppReady(bot),
+   discussionUrl:telegramDiscussionUrl(process.env.TELEGRAM_DISCUSSION_URL),
+  },{headers:{'Cache-Control':'no-store'}});
  } catch(error){return apiError(error);}
 }
 
@@ -207,7 +212,7 @@ export async function POST(request:Request) {
     const {data:saved}=await db.from('channel_posts').update({title,body,therapist_id:therapist}).eq('id',id).eq('status','draft').eq('media_items',JSON.stringify(post.media_items)).select('id').throwOnError();
     if(!saved?.length)throw new Error('This draft was already submitted.');
    } else await db.from('channel_posts').insert({id,actor:user.id,title,body,therapist_id:therapist}).throwOnError();
-   return Response.json({id,title,body,actions:postActions(therapist)});
+   return Response.json({id,title,body,actions:postActions(therapist,process.env.TELEGRAM_DISCUSSION_URL)},{headers:{'Cache-Control':'no-store'}});
   }
   if(input.action!=='publish')throw new Error('Choose preview or publish.');
   const channel=await announcementChannel();
@@ -218,7 +223,7 @@ export async function POST(request:Request) {
   const items=attachments(post);
   checkCaption(items,post.title,post.body);
   const media=await Promise.all(items.map(item=>verifiedMedia(db,item)));
-  const {method,payload}=telegramChannelPost(channel,media,post.title,post.body,post.therapist_id,miniLink);
+  const {method,payload}=telegramChannelPost(channel,media,post.title,post.body,post.therapist_id,miniLink,undefined,process.env.TELEGRAM_DISCUSSION_URL);
   const claimPost=db.from('channel_posts').update({status:'publishing'}).eq('id',post.id).eq('status','draft')
    .eq('title',post.title).eq('body',post.body).eq('media_items',JSON.stringify(post.media_items));
   const {data:claim}=await (post.therapist_id===null?claimPost.is('therapist_id',null):claimPost.eq('therapist_id',post.therapist_id)).select('id');

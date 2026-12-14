@@ -34,7 +34,10 @@ const menu = () => ({
 });
 
 function draftButtons(draft: Draft, preview: boolean) {
-  return postActions(draft.therapist).map(row=>row.map(button=>preview?privateAppButton(button.text,button.path):{text:button.text,url:miniLink(button.path)}));
+  return postActions(draft.therapist,process.env.TELEGRAM_DISCUSSION_URL).map(row=>row.map(button=>{
+    if('url' in button) return button;
+    return preview ? privateAppButton(button.text,button.path) : {text:button.text,url:miniLink(button.path)};
+  }));
 }
 
 async function sendPost(chat: number | string, draft: Draft, preview = false) {

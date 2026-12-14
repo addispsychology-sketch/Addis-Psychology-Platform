@@ -13,21 +13,36 @@ export function postText(title:string,body:string,style=defaultStyle) {
 export function postCaptionLength(title:string,body:string,style=defaultStyle) {
  return (style.showBranding?`${branding}\n\n`:'').length+`${title}\n\n${body}\n\n${footer}`.length;
 }
-export function postActions(therapistId?:number|null) {
- return therapistId ? [
+type PostAction = { text:string; path:string } | { text:string; url:string };
+
+export function telegramDiscussionUrl(value?: string) {
+ const link=value?.trim();
+ return link && /^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]+|joinchat\/[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9_]{3,31})\/?$/.test(link) ? link : null;
+}
+
+export function postActions(therapistId?:number|null, discussionUrl?:string|null): PostAction[][] {
+ const rows:PostAction[][] = therapistId ? [
   [{text:'💬 Text therapist',path:`/chat?therapist=${therapistId}`},{text:'🎙 Voice conversation',path:`/chat?therapist=${therapistId}`}],
   [{text:'📅 Book a session',path:`/schedule/${therapistId}`}]
- ] : [[{text:'Open Addis Platform',path:'/'}],[{text:'Find your psychologist',path:'/therapists'}]];
+ ] : [[{text:'Open Addis Platform',path:'/'},{text:'Find your psychologist',path:'/therapists'}]];
+ const groupLink=telegramDiscussionUrl(discussionUrl??undefined);
+ if(groupLink)rows.push([{text:'Discussion',url:groupLink}]);
+ return rows;
+}
+
+export function postKeyboard(therapistId:number|null|undefined,link:(path:string)=>string,discussionUrl?:string|null) {
+ return postActions(therapistId,discussionUrl).map(row=>row.map(button=>
+  ({text:button.text,url:'url' in button?button.url:link(button.path)})));
 }
 
 export const CHANNEL_ALBUM_MAX = 10;
 export function telegramChannelPost(
  channel:string, media:{type:'photo'|'video';url:string}[],
- title:string, body:string, therapistId:number|null, link:(path:string)=>string, style=defaultStyle
+ title:string, body:string, therapistId:number|null, link:(path:string)=>string, style=defaultStyle, discussionUrl?:string|null
 ) {
  const base={
   chat_id:channel,
-  reply_markup:{inline_keyboard:postActions(therapistId).map(row=>row.map(button=>({text:button.text,url:link(button.path)})))},
+  reply_markup:{inline_keyboard:postKeyboard(therapistId,link,discussionUrl)},
  };
  const caption=postText(title,body,style);
  if(media.length>1) {
@@ -44,9 +59,9 @@ export function telegramChannelPost(
 
 export function telegramChannelEdit(
  messageId:number, channel:string, media:{type:'photo'|'video';url:string}[],
- title:string, body:string, therapistId:number|null, link:(path:string)=>string, style:CaptionStyle
+ title:string, body:string, therapistId:number|null, link:(path:string)=>string, style:CaptionStyle, discussionUrl?:string|null
 ) {
- const post=telegramChannelPost(channel,media,title,body,therapistId,link,style);
+ const post=telegramChannelPost(channel,media,title,body,therapistId,link,style,discussionUrl);
  const {reply_markup}=post.payload;
  const base={chat_id:channel,message_id:messageId,reply_markup};
  if('rich_message' in post.payload) {

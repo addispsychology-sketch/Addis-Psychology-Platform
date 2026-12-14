@@ -5249,7 +5249,9 @@ body .message-edit-actions .message-edit-save { background:var(--surface); color
 .telegram-post-preview footer { margin-top:28px; font-style:italic; font-size:12px; color:var(--muted-text); }
 .telegram-preview-buttons { display:flex; flex-direction:column; gap:5px; margin-top:6px; }
 .telegram-preview-buttons > div { display:flex; gap:5px; }
-.telegram-preview-buttons span { flex:1; text-align:center; padding:12px 8px; background:var(--ink); color:var(--paper); font-size:12px; border-radius:8px; }
+.telegram-preview-buttons :is(span, a) { flex:1; min-width:0; text-align:center; padding:12px 8px; background:var(--ink); color:var(--paper); font-size:12px; border-radius:8px; }
+.telegram-preview-buttons a { text-decoration:none; }
+.telegram-preview-buttons a:hover { text-decoration:underline; }
 .studio-preview-note { display:block; line-height:1.7; margin-top:18px; font-size:11px; color:var(--muted-text); }
 .studio-published { display:grid; gap:14px; margin-top:32px; padding-top:24px; border-top:1px solid var(--rule-soft); }
 .studio-published-header,.studio-published-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
