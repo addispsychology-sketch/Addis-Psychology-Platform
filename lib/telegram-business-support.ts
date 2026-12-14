@@ -24,7 +24,7 @@ export type BusinessMessage = {
   photo?: Attachment[];
   document?: Attachment;
 };
-type Connection = { id: string; is_enabled: boolean; user: {id:number}; rights?: {can_reply?:boolean} };
+type Connection = { id: string; is_enabled: boolean; user: {id:number;username?:string}; rights?: {can_reply?:boolean} };
 type ChatState = {
   mode: 'new'|'offered'|'ai'|'human'|'receipt';
   language: SupportLanguage;
@@ -39,6 +39,28 @@ const reviewChat = () => {
   return selected ? /^\d+$/.test(selected) ? selected : null : ownerIDs()[0] || null;
 };
 const CONSENT_MS = 30*24*60*60_000;
+
+async function isSupportOwner(db:SupabaseClient,user:Connection['user']) {
+  const configuredID=process.env.TELEGRAM_SUPPORT_OWNER_ID?.trim();
+  if(configuredID) return String(user.id)===configuredID;
+
+  const username=process.env.TELEGRAM_SUPPORT_OWNER_USERNAME?.trim().replace(/^@/,'').toLowerCase();
+  if(!username) return ownerIDs().includes(String(user.id));
+  if(user.username?.toLowerCase()!==username) return false;
+
+  // Telegram handles can change, so retain the account ID once the signed webhook confirms it.
+  const findOwner=()=>db.from('telegram_support_owners').select('telegram_id').eq('username',username).maybeSingle();
+  const binding=await findOwner();
+  if(binding.error) throw binding.error;
+  if(binding.data) return Number(binding.data.telegram_id)===user.id;
+
+  const {error}=await db.from('telegram_support_owners').upsert({username,telegram_id:user.id},
+    {onConflict:'username',ignoreDuplicates:true});
+  if(error) throw error;
+  const confirmed=await findOwner();
+  if(confirmed.error) throw confirmed.error;
+  return Number(confirmed.data?.telegram_id)===user.id;
+}
 
 const welcome = (lang:SupportLanguage) => localize(lang,
   'Hi, I’m Addis Psychology’s automated support assistant. I can help with packages, finding a therapist, bookings or receipts.\n\nReply AI to confirm you’re 18 or older and agree that Google Gemini may process support questions and any receipt you choose to submit for AI reading. Reply PERSON for our team instead. Please keep clinical details in your private conversation with your therapist.',
@@ -232,13 +254,13 @@ export async function handleTelegramBusinessMessage(message:BusinessMessage) {
     !Number.isSafeInteger(message.from?.id)||message.from?.is_bot||!Number.isSafeInteger(message.chat.id)||message.chat.id<=0||
     !Number.isSafeInteger(message.message_id)||message.message_id<=0) return;
   const connection:Connection=await telegram('getBusinessConnection',{business_connection_id:connectionID});
-  const allowedOwner=process.env.TELEGRAM_SUPPORT_OWNER_ID?.trim();
   if(connection.id!==connectionID||!connection.is_enabled||!connection.rights?.can_reply||
-    !(allowedOwner?String(connection.user.id)===allowedOwner:ownerIDs().includes(String(connection.user.id)))) return;
+    !Number.isSafeInteger(connection.user?.id)||connection.user.id<=0) return;
   const ownerReply=message.from!.id===connection.user.id;
   if(!ownerReply&&(message.from!.id!==message.chat.id||!Number.isFinite(message.date)||Date.now()-message.date*1000>=86_400_000)) return;
 
   const db=serviceDb();
+  if(!await isSupportOwner(db,connection.user)) return;
   const {data:state,error}=await db.rpc('claim_telegram_support_chat',{
     connection:connectionID,peer:message.chat.id,incoming:message.message_id,
   }).maybeSingle<ChatState>();

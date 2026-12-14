@@ -15,10 +15,16 @@ test('business messages require the configured owner and consent, with determini
  const state={mode:'new',language:'en',consent_until:null,package_kind:null,lease_token:'test'};
  const calls=[], queued=[], uploads=[], classified=[], ocr=[];
  let owner=999;
+ let ownerUsername;
+ const bindings=new Map();
  const db={
   rpc:()=>({maybeSingle:async()=>({data:{...state},error:null})}),
   from(table){
    if(table==='notification_jobs') return {upsert:async row=>{queued.push(row);return {error:null};}};
+   if(table==='telegram_support_owners') return {
+    select:()=>({eq:(_column,username)=>({maybeSingle:async()=>({data:bindings.get(username)||null})})}),
+    upsert:async row=>{if(!bindings.has(row.username)) bindings.set(row.username,row);return {error:null};},
+   };
    assert.equal(table,'telegram_support_chats');
    return {update(patch){
     const query={eq:()=>query,then(resolve){Object.assign(state,patch);resolve({error:null});}};
@@ -30,7 +36,7 @@ test('business messages require the configured owner and consent, with determini
  const handle=module.create({
   createHash:(await import('node:crypto')).createHash, after:()=>{}, serviceDb:()=>db, siteUrl:path=>'https://example.com'+path,
   telegram:async(method,payload)=>{
-   if(method==='getBusinessConnection')return {id:'connection',user:{id:owner},is_enabled:true,rights:{can_reply:true}};
+   if(method==='getBusinessConnection')return {id:'connection',user:{id:owner,username:ownerUsername},is_enabled:true,rights:{can_reply:true}};
    if(method==='getFile')return {file_path:'documents/receipt.pdf'};
    calls.push([method,payload]);
   },
@@ -42,6 +48,7 @@ test('business messages require the configured owner and consent, with determini
   fetch:async()=>new Response('%PDF-1.7 synthetic test receipt'),
  });
  const previous=process.env.TELEGRAM_SUPPORT_OWNER_ID;
+ const previousUsername=process.env.TELEGRAM_SUPPORT_OWNER_USERNAME;
  const previousAdmin=process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID;
  const previousToken=process.env.TELEGRAM_BOT_TOKEN;
  process.env.TELEGRAM_SUPPORT_OWNER_ID='101';
@@ -83,8 +90,26 @@ test('business messages require the configured owner and consent, with determini
   await handle(message(undefined,{document:{file_id:'synthetic-human-only'}}));
   assert.equal(ocr.length,1);
   assert.equal(queued.length,2);
+
+  delete process.env.TELEGRAM_SUPPORT_OWNER_ID;
+  process.env.TELEGRAM_SUPPORT_OWNER_USERNAME='@Test_Support';
+  owner=202;
+  ownerUsername='different_account';
+  state.mode='new';
+  await handle(message('Hello'));
+  assert.equal(state.mode,'new');
+  assert.equal(bindings.size,0);
+  ownerUsername='TEST_support';
+  await handle(message('Hello'));
+  assert.equal(state.mode,'offered');
+  assert.equal(bindings.get('test_support').telegram_id,202);
+  owner=303;
+  state.mode='new';
+  await handle(message('Hello'));
+  assert.equal(state.mode,'new');
+  assert.equal(bindings.get('test_support').telegram_id,202);
  } finally {
-  for(const [key,value] of Object.entries({TELEGRAM_SUPPORT_OWNER_ID:previous,TELEGRAM_SUPPORT_ADMIN_CHAT_ID:previousAdmin,TELEGRAM_BOT_TOKEN:previousToken})) {
+  for(const [key,value] of Object.entries({TELEGRAM_SUPPORT_OWNER_ID:previous,TELEGRAM_SUPPORT_OWNER_USERNAME:previousUsername,TELEGRAM_SUPPORT_ADMIN_CHAT_ID:previousAdmin,TELEGRAM_BOT_TOKEN:previousToken})) {
    if(value===undefined) delete process.env[key];else process.env[key]=value;
   }
  }
