@@ -22,6 +22,7 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   serviceFee:principal=>principal*0.05,moneyCents:cents=>(cents/100).toFixed(2)+' ETB',
  });
  const content=await loadLibrary('telegram-support-replies','supportButton,topicReply',policy);
+ assert.ok(policy.supportQuestion('umm tell me about the platform').topics.includes('overview'));
  const state={mode:'new',language:'en',consent_until:null,package_kind:null,last_topic:null,lease_token:'test'};
  const calls=[],queued=[],uploads=[],drafts=[],ocr=[],purchases=[],sourceUpdates=[];
  let imageReceipt=false;

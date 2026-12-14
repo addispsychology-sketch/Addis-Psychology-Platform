@@ -296,7 +296,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const multiple=topics.length>1;
   const brief=first&&topics.length?'This is a new conversation. Briefly welcome them and answer the substantive topics immediately.'
     :multiple?'They asked about several platform topics. Cover each supplied topic concisely.'
-    :topics.length?'Answer this platform topic directly.':'Rephrase the supplied reply naturally without adding a menu.';
+    :topics.length?'Answer this platform topic directly.':safeQuestion?'Answer the question using the supplied facts and platform background. Ask a brief clarification only if the request is unclear.':'Rephrase the supplied reply naturally without adding a menu.';
   const draft=await composeSupportReply(lang,brief,fallback,safeQuestion||undefined);
   const answer=[draft||fallback];
   answer.push(...parts.flatMap(part=>part.details?[part.details]:[]));

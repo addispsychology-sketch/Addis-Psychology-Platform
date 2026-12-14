@@ -33,7 +33,7 @@ const supportTopics: [SupportTopic, RegExp][] = [
   ['therapists', /\b(?:therapists?|therapy|psychologists?|counsell?ors?|counsell?ing|practitioners?|find (?:a )?(?:professional|someone)|language(?:s)?|who is online)\b|ባለሙያ|ሳይኮሎጂስት|አማካሪ|ቋንቋ/iu],
   ['chat', /\b(?:chat(?:ting)?|messag(?:e|es|ing)|text(?:ing)? (?:my|the|a) therapist)\b|መልዕክት|ውይይት/iu],
   ['privacy', /\b(?:privacy|private|confidential|who can (?:read|see)|data sharing)\b|የግል|ሚስጥር|ምስጢር/iu],
-  ['overview', /\b(?:what (?:does addis do|is addis(?: psychology)?|can (?:i do (?:here|with)|you do)|services (?:do you|are available))|new here|how does (?:this|addis|the (?:app|platform)) work|how to get started)\b|አዲስ.*ምን|መተግበሪያው.*እንዴት/iu],
+  ['overview', /\b(?:tell me about (?:the )?(?:platform|app|addis(?: psychology)?)|what (?:does addis do|is (?:this (?:app|platform)|the platform|addis(?: psychology)?)|can (?:i do (?:here|with)|you do)|services (?:do you|are available))|new here|how does (?:this|addis|the (?:app|platform)) work|how to get started)\b|አዲስ.*ምን|መተግበሪያው.*እንዴት/iu],
 ];
 
 export const localize = (lang:SupportLanguage,en:string,am:string) => lang==='am'?am:en;
