@@ -5,6 +5,91 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
+test('business messages require the configured owner and consent, with deterministic receipts and human handoff',async()=>{
+ const source=readFileSync(new URL('../lib/telegram-business-support.ts',import.meta.url),'utf8')
+  .replace(/^import\s+(?:[\s\S]*?\sfrom\s+)?'[^']+';\r?\n/gm,'');
+ const js=ts.transpileModule(source.replace('export async function handleTelegramBusinessMessage','async function handleTelegramBusinessMessage'),{
+  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext},
+ }).outputText.replace(/^export \{\};\s*$/m,'');
+ const module=await import('data:text/javascript,'+encodeURIComponent(`export function create(d){const {createHash,after,serviceDb,siteUrl,telegram,deliverNotifications,classifySupportQuestion,extractReceiptClues,MAX_PROOF_BYTES,proofType,exactIntent,localize,needsHuman,packageLines,PACKAGE_LABELS,SUPPORT_RECEIPT_BUCKET,supportLanguage,fetch}=d; ${js}\nreturn handleTelegramBusinessMessage;}`));
+ const state={mode:'new',language:'en',consent_until:null,package_kind:null,lease_token:'test'};
+ const calls=[], queued=[], uploads=[], classified=[], ocr=[];
+ let owner=999;
+ const db={
+  rpc:()=>({maybeSingle:async()=>({data:{...state},error:null})}),
+  from(table){
+   if(table==='notification_jobs') return {upsert:async row=>{queued.push(row);return {error:null};}};
+   assert.equal(table,'telegram_support_chats');
+   return {update(patch){
+    const query={eq:()=>query,then(resolve){Object.assign(state,patch);resolve({error:null});}};
+    return query;
+   }};
+  },
+  storage:{from:()=>({upload:async (...args)=>{uploads.push(args);return {error:null};}})},
+ };
+ const handle=module.create({
+  createHash:(await import('node:crypto')).createHash, after:()=>{}, serviceDb:()=>db, siteUrl:path=>'https://example.com'+path,
+  telegram:async(method,payload)=>{
+   if(method==='getBusinessConnection')return {id:'connection',user:{id:owner},is_enabled:true,rights:{can_reply:true}};
+   if(method==='getFile')return {file_path:'documents/receipt.pdf'};
+   calls.push([method,payload]);
+  },
+  deliverNotifications:async()=>{}, classifySupportQuestion:async question=>{classified.push(question);return {intent:'package_text',languageFilter:''};},
+  extractReceiptClues:async file=>{ocr.push(file);return 'AI reading for review.';},
+  MAX_PROOF_BYTES:3_145_728, proofType:()=>{throw new Error('Expected PDF');},
+  exactIntent:text=>text==='receipt'?'receipt':null, localize:(lang,en)=>en, needsHuman:()=>false, packageLines:()=> 'Write it out · 100 texts · 315.00 ETB',
+  PACKAGE_LABELS:{text:'Write it out'}, SUPPORT_RECEIPT_BUCKET:'telegram-support-receipts', supportLanguage:()=> 'en',
+  fetch:async()=>new Response('%PDF-1.7 synthetic test receipt'),
+ });
+ const previous=process.env.TELEGRAM_SUPPORT_OWNER_ID;
+ const previousAdmin=process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID;
+ const previousToken=process.env.TELEGRAM_BOT_TOKEN;
+ process.env.TELEGRAM_SUPPORT_OWNER_ID='101';
+ process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID='101';
+ process.env.TELEGRAM_BOT_TOKEN='test';
+ let messageId=0;
+ const message=(text,extra={})=>({business_connection_id:'connection',message_id:++messageId,date:Math.floor(Date.now()/1000),
+  chat:{id:123,type:'private'},from:{id:123},text,...extra});
+ try {
+  await handle(message('Hello'));
+  assert.equal(calls.length,0);
+  owner=101;
+  await handle(message('Would like help finding a text plan'));
+  assert.equal(classified.length,0);
+  assert.match(calls.at(-1)[1].text,/Google Gemini/);
+  assert.equal(calls.at(-1)[1].business_connection_id,'connection');
+  await handle(message('AI'));
+  assert.equal(state.mode,'ai');
+  await handle(message('Would like help finding a text plan'));
+  assert.equal(classified.length,1);
+  assert.match(calls.at(-1)[1].text,/315\.00 ETB/);
+  await handle(message('receipt'));
+  assert.equal(state.mode,'receipt');
+  await handle(message(undefined,{document:{file_id:'synthetic'}}));
+  assert.equal(ocr.length,1);
+  assert.equal(uploads.length,1);
+  assert.equal(queued[0].kind,'telegram_support');
+  assert.equal(queued[0].admin_chat_id,101);
+  assert.match(queued[0].support_proof_path,/\.pdf$/);
+  assert.match(calls.at(-1)[1].text,/follow up.*checked/);
+  assert.equal(state.mode,'human');
+  await handle(message('anything else'));
+  assert.equal(classified.length,1);
+  await handle(message('/resume_ai',{from:{id:101},sender_business_bot:{id:502}}));
+  assert.equal(state.mode,'human');
+  await handle(message('/resume_ai',{from:{id:101}}));
+  assert.equal(state.mode,'new');
+  await handle(message('receipt'));
+  await handle(message(undefined,{document:{file_id:'synthetic-human-only'}}));
+  assert.equal(ocr.length,1);
+  assert.equal(queued.length,2);
+ } finally {
+  for(const [key,value] of Object.entries({TELEGRAM_SUPPORT_OWNER_ID:previous,TELEGRAM_SUPPORT_ADMIN_CHAT_ID:previousAdmin,TELEGRAM_BOT_TOKEN:previousToken})) {
+   if(value===undefined) delete process.env[key];else process.env[key]=value;
+  }
+ }
+});
+
 test('broadcasts keep the media, Mini App row, and direct discussion button in one post',async()=>{
  const source=stripTypeScriptTypes(readFileSync(new URL('../lib/channel-post.ts',import.meta.url),'utf8'));
  const {telegramChannelPost,telegramChannelEdit,postKeyboard}=await import('data:text/javascript,'+encodeURIComponent(source));

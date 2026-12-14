@@ -70,6 +70,14 @@ test('migration enforces participant access, sender identity, and approval privi
     await db.exec('rollback');
     const privileges = await db.query("select has_function_privilege('anon', 'private.is_participant(uuid)', 'execute') as anonymous_access");
     assert.equal(privileges.rows[0].anonymous_access, false);
+    assert.equal((await db.query("select has_table_privilege('authenticated','public.telegram_support_chats','select') as allowed")).rows[0].allowed,false);
+    await db.exec('begin; set local role service_role;');
+    assert.equal((await db.query("select * from public.claim_telegram_support_chat('test-connection',91234,55)")).rows.length,1);
+    assert.equal((await db.query("select * from public.claim_telegram_support_chat('test-connection',91234,56)")).rows.length,0);
+    await db.exec("update public.telegram_support_chats set last_message_id=55,lease_token=null,lease_until=null where connection_id='test-connection'");
+    assert.equal((await db.query("select * from public.claim_telegram_support_chat('test-connection',91234,55)")).rows.length,0);
+    assert.equal((await db.query("select * from public.claim_telegram_support_chat('test-connection',91234,56)")).rows.length,1);
+    await db.exec('rollback');
     const policyTests = readFileSync(new URL('../supabase/tests/rls.sql', import.meta.url), 'utf8');
     await db.exec(policyTests.replace('rollback;', () => `
       reset role;

@@ -11,7 +11,7 @@ export function integrationConfig(env) {
   return { ...env, APP_URL: url.origin, SMTP_PASSWORD: env.SMTP_HOST === 'smtp.gmail.com' ? env.SMTP_PASSWORD.replace(/\s/g, '') : env.SMTP_PASSWORD };
 }
 
-export async function configureTelegram(env, request = fetch, replaceWebhook = false) {
+export async function configureTelegram(env, request = fetch, replaceWebhook = false, webhookOnly = false) {
   const config = integrationConfig(env);
   const api = async (method, payload = {}) => {
     const response = await request(`https://api.telegram.org/bot${config.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) }).catch(() => { throw new Error('Telegram network request failed.'); });
@@ -24,7 +24,9 @@ export async function configureTelegram(env, request = fetch, replaceWebhook = f
   const webhook = await api('getWebhookInfo');
   const target = config.APP_URL + '/api/telegram/webhook';
   if (webhook.url && webhook.url !== target && !replaceWebhook) throw new Error('The bot has an existing webhook for another application. Review it before running with --replace-webhook.');
-  await api('setWebhook', { url: target, secret_token: config.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ['message','callback_query'], drop_pending_updates: false });
+  const allowedUpdates=[...new Set([...(webhook.allowed_updates||[]),'message','callback_query','business_connection','business_message'])];
+  await api('setWebhook', { url: target, secret_token: config.TELEGRAM_WEBHOOK_SECRET, allowed_updates: allowedUpdates, drop_pending_updates: false });
+  if(webhookOnly) return 'The existing Telegram webhook now receives customer-account updates.';
   await api('setChatMenuButton', { menu_button: { type:'web_app', text:'Open Addis', web_app:{url:config.APP_URL+'/account'} } });
   await api('setMyCommands', { commands: [
     {command:'start',description:'Open Addis and see your options'},
@@ -74,9 +76,10 @@ export async function configureAuthEmail(env, request = fetch) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     integrationConfig(process.env);
+    if (process.argv.includes('--telegram-support-webhook')) console.log(await configureTelegram(process.env, fetch, false, true));
     if (process.argv.includes('--email')) console.log(await verifyEmail(process.env));
     if (process.argv.includes('--auth-email')) console.log(await configureAuthEmail(process.env));
     if (process.argv.includes('--telegram')) console.log(await configureTelegram(process.env, fetch, process.argv.includes('--replace-webhook')));
-    if (!process.argv.some(a=>['--email','--auth-email','--telegram'].includes(a))) console.log('Required messaging setup values are present. No external changes made.');
+    if (!process.argv.some(a=>['--email','--auth-email','--telegram','--telegram-support-webhook'].includes(a))) console.log('Required messaging setup values are present. No external changes made.');
   } catch(error) { console.error(error.message); process.exitCode=1; }
 }

@@ -5,6 +5,7 @@ import { privateAppButton, telegram } from '@/lib/telegram-server';
 import { renderAppointmentEmail, renderNewMessageEmail, renderPracticeApplicationEmail } from '@/lib/email-templates';
 import { PROOF_BUCKET } from '@/lib/payment-proof';
 import { moneyCents } from '@/lib/payment-policy';
+import { SUPPORT_RECEIPT_BUCKET } from '@/lib/telegram-support-policy';
 
 export async function deliverNotifications() {
   const db = serviceDb();
@@ -15,7 +16,7 @@ export async function deliverNotifications() {
   const smtp = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.SMTP_FROM ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_PORT === '465', requireTLS: process.env.SMTP_PORT !== '465', auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }, connectionTimeout: 10000, socketTimeout: 10000 }) : null;
 
   for (let offset = 0; offset < (jobs || []).length; offset += 10) {
-    await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; admin_email:string|null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number; dedupe_key:string }) => {
+    await Promise.all(jobs.slice(offset, offset + 10).map(async (job: { id: number; lease_token: string; recipient: string | null; admin_chat_id: number | null; admin_email:string|null; conversation_id:string|null; message_at:string|null; channel: string; kind: string; appointment_id: string | null; summary: string; path: string; attempts: number; dedupe_key:string; support_proof_path?:string|null }) => {
       try {
         const applicationJob=job.kind==='application';
         let skip=false;
@@ -54,14 +55,23 @@ export async function deliverNotifications() {
           }
           if(chatId) {
             const escape=(value:string)=>value.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!));
-            const titles:Record<string,string>={message:'💬 New private message',admin_booking:'📅 New booking request',admin_payment:'🧾 Payment screenshot received',payment:'✓ Package payment update',reminder:'📅 Your session reminder',appointment:'📅 Appointment update',application:'✅ Therapist application received'};
+            const titles:Record<string,string>={message:'💬 New private message',admin_booking:'📅 New booking request',admin_payment:'🧾 Payment screenshot received',payment:'✓ Package payment update',reminder:'📅 Your session reminder',appointment:'📅 Appointment update',application:'✅ Therapist application received',telegram_support:'Addis support needs your review'};
             const body=job.kind==='message'?'A confidential message is waiting in your workspace. Open your conversation to read or listen.':summary;
             const title=titles[job.kind]||'Platform update';
             const label=job.admin_chat_id?'Open admin review':job.kind==='message'?'Open private conversation':job.kind==='payment'?'View my wallet':applicationJob?'View application status':'View appointment';
             const receiptId=job.kind==='admin_payment'&&job.admin_chat_id
               ? /^admin_payment:([a-f0-9-]{36}):pending:\d+$/.exec(job.dedupe_key)?.[1] : undefined;
             const markup={inline_keyboard:[[privateAppButton(label,job.path)]]};
-            if(receiptId) {
+            if(job.kind==='telegram_support'&&job.support_proof_path&&job.admin_chat_id) {
+              const {data:file,error}=await db.storage.from(SUPPORT_RECEIPT_BUCKET).download(job.support_proof_path);
+              if(error||!file) throw new Error('Support receipt unavailable');
+              const form=new FormData();
+              form.set('chat_id',String(chatId));
+              form.set('document',file,'addis-support-'+job.support_proof_path);
+              form.set('caption',body);
+              form.set('reply_markup',JSON.stringify(markup));
+              await telegram('sendDocument',form);
+            } else if(receiptId) {
               const {data:payment,error}=await db.from('payment_requests').select('proof_path,kind,method,principal_cents,fee_cents,debt_component_cents').eq('id',receiptId).single();
               if(error) throw new Error('Receipt lookup failed');
               if(payment.proof_path) {
@@ -134,6 +144,9 @@ export async function deliverNotifications() {
         }
         const { error: saveError } = await db.from('notification_jobs').update({ delivered_at: new Date().toISOString(), last_error: skip ? 'Skipped: disabled, no verified destination, or superseded' : null, lease_until: null }).eq('id', job.id).eq('lease_token', job.lease_token);
         if (saveError) throw new Error('Delivery acknowledgement failed');
+        if(job.kind==='telegram_support'&&job.support_proof_path&&!skip) {
+          await db.storage.from(SUPPORT_RECEIPT_BUCKET).remove([job.support_proof_path]).then(()=>{},()=>{});
+        }
         delivered++;
       } catch {
         failed++;
