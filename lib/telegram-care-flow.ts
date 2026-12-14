@@ -102,6 +102,11 @@ export async function showPackageCards(ctx: CareContext, kind?: PackageKind | nu
     await sendCareMessage({ ...ctx, flow }, caption, kinds.map(k => [{ text: PACKAGE_LABELS[k], value: `pack:${k}` }]), siteUrl('/telegram-packages.png'));
     return flow;
 }
+export async function telegramAccountActive(db:SupabaseClient,userID:string) {
+    const {data,error}=await db.from('account_status').select('status').eq('user_id',userID).maybeSingle();
+    if(error)throw error;
+    return !data||data.status==='active';
+}
 async function account(ctx: CareContext, name: string, create = false) {
     const lookup = () => ctx.db.from('telegram_accounts').select('user_id,verified_phone').eq('telegram_id', ctx.peer).maybeSingle();
     let found = await lookup();
@@ -111,6 +116,7 @@ async function account(ctx: CareContext, name: string, create = false) {
         await telegramSession({ id: ctx.peer, name }, undefined, true);
         found = await lookup();
     }
+    if(found.data&&!await telegramAccountActive(ctx.db,found.data.user_id))return null;
     return found.data;
 }
 export async function telegramWallet(ctx: CareContext) {
@@ -200,8 +206,10 @@ export async function handleCareFlow(ctx: CareContext, text: string, callback?: 
     }
     if (command === 'accept' && value === 'purchase' && flow?.step === 'purchase' && flow.method) {
         const linked = await account(ctx, 'Telegram member', true);
-        if (!linked)
-            throw new Error('Could not link this account.');
+        if (!linked) {
+            await send(t('This account can’t continue right now. Reply PERSON so our team can help.', 'ይህ መለያ አሁን መቀጠል አይችልም። ለእርዳታ ሰው ብለው ይጠይቁ።'));
+            return {flow:null,handled:true};
+        }
         await ctx.db.from('terms_acceptances').upsert({ user_id: linked.user_id, audience: 'client', version: TERMS_VERSION }, { onConflict: 'user_id,audience,version', ignoreDuplicates: true }).throwOnError();
         await send(t('You’re ready 🌿 Send a clear JPG, PNG or WebP receipt up to 3 MB. If it’s accepted for review, provisional credits can start right away. Our team verifies the transfer; an unverified receipt can pause messaging and leave a balance due for credits used.', 'ተዘጋጅተዋል 🌿 እስከ 3 ሜባ የሆነ ግልጽ JPG፣ PNG ወይም WebP ደረሰኝ ይላኩ። ለምርመራ ሲቀበል ጊዜያዊ ክሬዲት ሊያገኙ ይችላሉ። ዝውውሩ ካልተረጋገጠ ውይይት ሊቆምና ለተጠቀሙት ክሬዲት ክፍያ ሊኖር ይችላል።'));
         return { flow, handled: true };
@@ -264,8 +272,10 @@ export async function handleCareFlow(ctx: CareContext, text: string, callback?: 
         if (!allowed.includes(input.time))
             return { flow: await bookingDays(ctx, flow), handled: true };
         const client = await account(ctx, input.name, true);
-        if (!client || client.user_id === p.user_id)
-            throw new Error('Choose a different therapist.');
+        if (!client || client.user_id === p.user_id) {
+            await send(t('This account can’t request this booking. Reply PERSON so our team can help.', 'በዚህ መለያ ይህን ቀጠሮ መጠየቅ አይቻልም። ለእርዳታ ሰው ብለው ይጠይቁ።'));
+            return {flow:null,handled:true};
+        }
         await ctx.db.from('terms_acceptances').upsert({ user_id: client.user_id, audience: 'client', version: TERMS_VERSION }, { onConflict: 'user_id,audience,version', ignoreDuplicates: true }).throwOnError();
         const price = discountedPrice(Number(input.medium === 'online' ? conf.online ?? p.profile?.priceOnline : conf.inperson ?? p.profile?.priceInPerson), Number(conf.discount || 0));
         if (!Number.isFinite(price) || price < 0)

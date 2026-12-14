@@ -54,6 +54,7 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
  const {handleTelegramBusinessMessage:handle}=await loadLibrary('telegram-business-support','handleTelegramBusinessMessage',{
   ...policy,...content, createHash:(await import('node:crypto')).createHash, randomUUID, after:()=>{},
   supportHtml:text=>text, handleCareFlow:async()=>({handled:false,flow:null}),
+  telegramAccountActive:async()=>true,
   serviceDb:()=>db, getPublicSupabase:()=>null, siteUrl:path=>'https://example.com'+path,
   miniLink:path=>'https://t.me/test_bot?startapp='+Buffer.from(path).toString('base64url'),
   telegram:async(method,payload)=>{

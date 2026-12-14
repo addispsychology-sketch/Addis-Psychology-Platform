@@ -12,7 +12,7 @@ import {
   type PackageKind, type SupportLanguage, type SupportTopic,
 } from './telegram-support-policy';
 import { supportButton, topicReply, type SupportButton, type SupportReplyPart } from './telegram-support-replies';
-import { handleCareFlow, showPackageCards, showTherapistCards, telegramWallet, type CareFlow, type CareContext } from './telegram-care-flow';
+import { handleCareFlow, showPackageCards, showTherapistCards, telegramWallet, telegramAccountActive, type CareFlow, type CareContext } from './telegram-care-flow';
 import { supportHtml } from './telegram-text';
 import { PROOF_BUCKET } from './payment-proof';
 import { TERMS_VERSION } from './payment-policy';
@@ -221,6 +221,9 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
     if(file.type!=='application/pdf'&&selected&&state.flow?.method){
       const {data:linked,error:linkError}=await db.from('telegram_accounts').select('user_id').eq('telegram_id',message.chat.id).maybeSingle();
       if(linkError)throw linkError;
+      if(linked&&!await telegramAccountActive(db,linked.user_id)){
+        await say(t('Your Addis account is inactive. Please ask for PERSON so the team can help before submitting another receipt.','የአዲስ መለያዎ ንቁ አይደለም። ሌላ ደረሰኝ ከመላክዎ በፊት ሰው ብለው ይጠይቁ።'));return {};
+      }
       const accepted=linked?await db.from('terms_acceptances').select('version').eq('user_id',linked.user_id).eq('audience','client').eq('version',TERMS_VERSION).maybeSingle():null;
       if(!linked||!accepted?.data){await say(t('Please tap your payment method and accept the client terms before sending the receipt.','እባክዎ የክፍያ ዘዴውን መርጠው ውሎቹን ከተቀበሉ በኋላ ደረሰኝ ይላኩ።'));return {};}
       const hash=createHash('sha256').update(file.bytes).digest('hex');
