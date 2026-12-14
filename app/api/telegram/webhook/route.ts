@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     try {
       const callback=update.callback_query as {id:string;data?:string;from:{id:number;is_bot?:boolean};message?:BusinessMessage}|undefined;
       if(callback?.data?.startsWith('care:')&&callback.message?.business_connection_id){
-        await telegram('answerCallbackQuery',{callback_query_id:callback.id});
+        await telegram('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
         await handleTelegramBusinessMessage({...callback.message,from:callback.from,sender_business_bot:undefined,text:'',caption:undefined},
           {id:callback.id,data:callback.data});
       }
