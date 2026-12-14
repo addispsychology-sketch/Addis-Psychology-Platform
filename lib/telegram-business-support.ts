@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceDb, siteUrl } from './server-services';
@@ -12,7 +12,10 @@ import {
   type PackageKind, type SupportLanguage, type SupportTopic,
 } from './telegram-support-policy';
 import { supportButton, topicReply, type SupportButton, type SupportReplyPart } from './telegram-support-replies';
-import { getPublicSupabase } from './supabase';
+import { handleCareFlow, showPackageCards, showTherapistCards, telegramWallet, type CareFlow, type CareContext } from './telegram-care-flow';
+import { supportHtml } from './telegram-text';
+import { PROOF_BUCKET } from './payment-proof';
+import { TERMS_VERSION } from './payment-policy';
 
 type Attachment = { file_id: string; file_size?: number; mime_type?: string };
 export type BusinessMessage = {
@@ -34,9 +37,10 @@ type ChatState = {
   consent_until: string|null;
   package_kind: PackageKind|null;
   last_topic: SupportTopic|null;
+  flow:CareFlow|null;
   lease_token: string;
 };
-type StatePatch = Partial<Pick<ChatState,'mode'|'language'|'consent_until'|'package_kind'|'last_topic'>>;
+type StatePatch = Partial<Pick<ChatState,'mode'|'language'|'consent_until'|'package_kind'|'last_topic'|'flow'>>;
 const ownerIDs = () => (process.env.TELEGRAM_ADMIN_IDS||'').split(',').map(id=>id.trim()).filter(id=>/^\d+$/.test(id));
 const reviewChat = () => {
   const selected=process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID?.trim();
@@ -138,34 +142,12 @@ async function latestPayment(db:SupabaseClient,telegramID:number,lang:SupportLan
   }
 }
 
-async function directoryMatches(filter:string|undefined,onlineOnly:boolean,lang:SupportLanguage) {
-  const db=getPublicSupabase();
-  if(!db) return '';
-  const {data,error}=await db.from('practitioners').select('profile,settings,last_seen_at').eq('approved',true).order('id').limit(100);
-  if(error) return '';
-  const now=Date.now();
-  const isAvailable=(row:NonNullable<typeof data>[number])=>row.settings?.presence==='available'&&
-    !!row.last_seen_at&&now-Date.parse(row.last_seen_at)<120_000;
-  const matches=(data||[]).filter(row=>!filter||row.profile?.languages?.some?.((value:unknown)=>
-    typeof value==='string'&&value.toLowerCase()===filter.toLowerCase()));
-  const lines=matches.filter(row=>!onlineOnly||isAvailable(row)).sort((a,b)=>Number(isAvailable(b))-Number(isAvailable(a))).slice(0,2).map(row=>{
-    const name=String(row.profile?.name||'').replace(/[\r\n]/g,' ').slice(0,80);
-    const online=Number(row.settings?.online||row.profile?.priceOnline);
-    const inPerson=Number(row.settings?.inperson||row.profile?.priceInPerson);
-    const details=[
-      isAvailable(row)?localize(lang,'online for chat','ለውይይት ዝግጁ'):'',
-      online>0?localize(lang,'online '+online+' ETB','በኦንላይን '+online+' ብር'):'',
-      inPerson>0?localize(lang,'in person '+inPerson+' ETB','በአካል '+inPerson+' ብር'):'',
-    ].filter(Boolean).join(' · ');
-    return name?'• '+name+(details?' · '+details:''):'';
-  }).filter(Boolean);
-  return lines.join('\n') || localize(lang,'I can’t see a matching therapist in the directory right now.','በዝርዝሩ የሚስማማ ባለሙያ አሁን አላገኘሁም።');
-}
 
-async function handleSupportConversation(db:SupabaseClient,message:BusinessMessage,state:ChatState,lang:SupportLanguage):Promise<StatePatch> {
+async function handleSupportConversation(db:SupabaseClient,message:BusinessMessage,state:ChatState,lang:SupportLanguage,callback?:string):Promise<StatePatch> {
   const text=(message.text||message.caption||'').trim();
   const t=(en:string,am:string)=>localize(lang,en,am);
   const button=(path:string,en:string,am:string)=>supportButton(lang,path,en,am);
+  const care:CareContext={db,connection:message.business_connection_id!,peer:message.chat.id,language:lang,flow:state.flow||null};
   const say=async(reply:string,buttons:SupportButton[]=[],polish=true)=>{
     const unique=[...new Map(buttons.map(action=>[action.path,action])).values()].slice(0,3);
     const row=unique.map(({text,path})=>{
@@ -174,12 +156,16 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
     });
     const polished=polish?await composeSupportReply(lang,'Write a concise, warm acknowledgment using these confirmed facts.',reply):null;
     return telegram('sendMessage',{
-      business_connection_id:message.business_connection_id,chat_id:message.chat.id,text:polished||reply,
+      business_connection_id:message.business_connection_id,chat_id:message.chat.id,text:supportHtml(polished||reply),parse_mode:'HTML',
       link_preview_options:{is_disabled:true},...(row.length?{reply_markup:{inline_keyboard:[row.slice(0,2),...(row.length>2?[row.slice(2)]:[])]}}:{}),
     });
   };
 
   const aiAllowed=!!state.consent_until&&Date.parse(state.consent_until)>Date.now();
+  if(!urgentSafety(text)&&!needsHuman(text)&&(callback||state.flow&&['name','phone','confirm','medium','day','time'].includes(state.flow.step)||/^(?:cancel|ሰርዝ)$/iu.test(text))){
+    const result=await handleCareFlow(care,text,callback);
+    if(result.handled)return {flow:result.flow,...(result.flow?.kind?{package_kind:result.flow.kind}:{})};
+  }
   const question=supportQuestion(text,state.last_topic,state.package_kind);
   const safeQuestion=aiAllowed?publicSupportQuestion(text):'';
   const understood=state.mode!=='human'&&safeQuestion&&!message.document&&!message.photo&&
@@ -197,7 +183,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
       'ስለደረሱን እናመሰግናለን። እርስዎ ወይም ሌላ ሰው አሁን አደጋ ላይ ከሆናችሁ፣ ወዲያውኑ ለአካባቢዎ ድንገተኛ አገልግሎት ይደውሉ ወይም ቅርብ ወደሆነ የሆስፒታል ድንገተኛ ክፍል ይሂዱ። ከቻሉ የሚያምኑትን ሰው አብሮዎት እንዲቆይ ይጠይቁ። እዚህ ምላሽ አይጠብቁ።',
     ),[],false);
     await queueHandoff(db,message,'Urgent safety concern. The automated reply directed the customer toward immediate local help. Check the support inbox.').catch(()=>console.warn('Urgent Telegram support handoff could not be queued.'));
-    return {mode:'human',consent_until:null};
+    return {mode:'human',consent_until:null,flow:null};
   }
 
   if(state.mode==='human') return {};
@@ -209,13 +195,13 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
       : t('A member of our team can take over here.','የቡድናችን አባል እዚህ ሊያግዝዎ ይችላል።');
     await say(asksForPriority?reply+' '+t('If you’d like to look for an available therapist while you wait, open the directory.','እስከዚያ ድረስ ዝግጁ የሆነ ባለሙያ በዝርዝሩ መፈለግ ይችላሉ።'):reply,
       asksForPriority?[button('/therapists','Find available therapists','ዝግጁ ባለሙያዎችን ይመልከቱ')]:[]);
-    return {mode:'human',consent_until:null};
+    return {mode:'human',consent_until:null,flow:null};
   }
 
   const optedIn=/^\/?ai[.! ]*$/i.test(text);
   const attachment=message.document||message.photo?.at(-1);
   const submittingReceipt=question.topics.includes('receipt');
-  if(attachment&&(state.mode==='receipt'||submittingReceipt)) {
+  if(attachment&&(state.mode==='receipt'||submittingReceipt||state.flow?.step==='purchase')) {
     if(!reviewChat()){
       await say(t('Please open Wallet to submit your receipt for review.','ደረሰኝዎን ለምርመራ ለመላክ Wallet ይክፈቱ።'),[button('/wallet','Open Wallet','Wallet ይክፈቱ')]);
       return {};
@@ -230,17 +216,40 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
     const scanRequested=/^(?:scan receipt|ደረሰኙን በAI አንብብ)$/iu.test(text);
     const clues=aiAllowed&&scanRequested&&process.env.GEMINI_SUPPORT_RECEIPT_READING==='true'
       ? await extractReceiptClues(file.bytes,file.type) : '';
-    const bucket=db.storage.from(SUPPORT_RECEIPT_BUCKET);
-    const {error}=await bucket.upload(proofPath,file.bytes,{contentType:file.type,upsert:true});
-    if(error) throw error;
     const selected=question.packageKind||state.package_kind;
     const packageNote=selected?'Selected package: '+PACKAGE_LABELS[selected]+'. ':'';
+    if(file.type!=='application/pdf'&&selected&&state.flow?.method){
+      const {data:linked,error:linkError}=await db.from('telegram_accounts').select('user_id').eq('telegram_id',message.chat.id).maybeSingle();
+      if(linkError)throw linkError;
+      const accepted=linked?await db.from('terms_acceptances').select('version').eq('user_id',linked.user_id).eq('audience','client').eq('version',TERMS_VERSION).maybeSingle():null;
+      if(!linked||!accepted?.data){await say(t('Please tap your payment method and accept the client terms before sending the receipt.','እባክዎ የክፍያ ዘዴውን መርጠው ውሎቹን ከተቀበሉ በኋላ ደረሰኝ ይላኩ።'));return {};}
+      const hash=createHash('sha256').update(file.bytes).digest('hex');
+      const {data:prior,error:priorError}=await db.from('payment_requests').select('id,user_id,status').eq('proof_hash',hash).maybeSingle();
+      if(priorError)throw priorError;
+      if(prior){await say(t('This receipt has already been submitted. Please check Wallet for its status, or ask for PERSON if it needs a closer look.','ይህ ደረሰኝ አስቀድሞ ተልኳል። ሁኔታውን በWallet ይመልከቱ ወይም ሰው ይበሉ።'),[button('/wallet','My wallet','Wallet')]);return {};}
+      const {data:balance,error:balanceError}=await db.from('wallets').select('debt_cents').eq('user_id',linked.user_id).maybeSingle();if(balanceError)throw balanceError;
+      if(Number(balance?.debt_cents)>0){await say(t('Your Wallet shows an outstanding balance. Please use Wallet to include the right repayment amount with your package.','በWallet ቀሪ ክፍያ አለዎት። ትክክለኛውን ክፍያ ለማካተት Wallet ይክፈቱ።'),[button('/wallet','Open Wallet','Wallet ይክፈቱ')]);return {};}
+      const receiptID=randomUUID(),path=linked.user_id+'/'+receiptID;
+      const uploaded=await db.storage.from(PROOF_BUCKET).upload(path,file.bytes,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;
+      const submitted=await db.rpc('submit_chat_payment',{client:linked.user_id,receipt_id:receiptID,purchase_kind:selected,payment_method:state.flow.method,storage_path:path,image_hash:hash,expected_debt:0});
+      if(submitted.error){
+        if(submitted.error.code==='P0001'||submitted.error.code==='23505'){
+          await db.storage.from(PROOF_BUCKET).remove([path]);await say(t('We couldn’t add this receipt. You may already have one under review. Check Wallet before trying again.','ይህን ደረሰኝ መጨመር አልተቻለም። ሌላ ደረሰኝ በምርመራ ላይ ሊሆን ይችላል። Wallet ይመልከቱ።'),[button('/wallet','Check Wallet','Wallet ይመልከቱ')]);return {};
+        }throw submitted.error;
+      }
+      await db.from('payment_requests').update({source_telegram_id:message.chat.id}).eq('id',receiptID).throwOnError();
+      after(()=>deliverNotifications().catch(()=>{}));
+      await say(t('**You’re ready to start 🌿**\nYour receipt is saved and your provisional credits are in your wallet. Choose a therapist, then send a text or voice note. Our team will verify the transfer. If it can’t be verified, unused credits are removed and messaging may pause until any used balance is repaid.','**ውይይት መጀመር ይችላሉ 🌿**\nደረሰኝዎ ተቀምጧል፣ ጊዜያዊ ክሬዲቶችም በWallet አሉ። ባለሙያ መርጠው መልዕክት ይላኩ። ቡድናችን ዝውውሩን ያረጋግጣል። ካልተረጋገጠ ያልተጠቀሙት ክሬዲት ይወገዳል፣ የተጠቀሙትም እስኪከፈል ውይይት ሊቆም ይችላል።'),[button('/chat','💬 Start chatting','💬 ውይይት ይጀምሩ'),button('/wallet','My wallet','Wallet')]);
+      return {flow:null,mode:'ai'};
+    }
+    await db.from('telegram_support_receipts').upsert({reference:supportReference(message),telegram_id:message.chat.id,proof_path:proofPath,package_kind:selected||null,review_note:clues||'Manual review required'},{onConflict:'reference',ignoreDuplicates:true}).throwOnError();
+    const {error:proofError}=await db.storage.from(SUPPORT_RECEIPT_BUCKET).upload(proofPath,file.bytes,{contentType:file.type,upsert:true});if(proofError)throw proofError;
     await queueHandoff(db,message,('Transfer receipt submitted for human review. '+packageNote+clues).trim(),proofPath);
     await say(t(
       'Thanks, your receipt is with the Addis team. They’ll check the transfer and follow up here.',
       'አመሰግናለሁ። ደረሰኝዎ ለአዲስ ቡድን ደርሷል። ዝውውሩን አረጋግጠው እዚሁ ይመልሱልዎታል።',
     ));
-    return {mode:'human',consent_until:null};
+    return {mode:'human',consent_until:null,flow:null};
   }
   if(attachment) {
     await say(t('If that’s a transfer receipt, reply RECEIPT so I can route it for review. For another file, reply PERSON.','ፋይሉ የክፍያ ደረሰኝ ከሆነ ደረሰኝ ብለው ይመልሱ። ለሌላ ፋይል ሰው ብለው ይጻፉ።'));
@@ -250,12 +259,23 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const first=state.mode==='new';
   const receiptAvailable=!submittingReceipt||!!reviewChat();
   const topics=question.topics.slice(0,4);
+  if(topics.includes('packages')) {
+    const flow=await showPackageCards(care,question.packageKind);
+    return {flow,last_topic:'packages',...(question.packageKind?{package_kind:question.packageKind}:{}),mode:state.mode==='new'?'offered':state.mode};
+  }
+  if(topics.includes('therapists')||topics.includes('booking')) {
+    const flow=await showTherapistCards(care,question.onlineOnly);
+    return {flow,last_topic:topics.includes('booking')?'booking':'therapists',mode:state.mode==='new'?'offered':state.mode};
+  }
+  if(topics.includes('wallet')){
+    await say((await telegramWallet(care))+'\n\n'+(await latestPayment(db,message.chat.id,lang)),[button('/wallet','My wallet','Wallet'),button('/chat','Start chatting','ውይይት ይጀምሩ')],false);
+    return {last_topic:'wallet'};
+  }
   if(submittingReceipt&&!topics.includes('receipt')) topics[topics.length-1]='receipt';
   const parts=topics.map<SupportReplyPart>(topic=>topic==='receipt'&&!receiptAvailable
     ? {text:t('Please submit your transfer receipt in Wallet so the Addis team can review it.','ደረሰኝዎን በWallet ይላኩ፤ የአዲስ ቡድን ይገመግመዋል።'),
       button:button('/wallet','Submit in Wallet','በWallet ይላኩ')}
     : topicReply(topic,lang,question.packageKind));
-  const givingStatus=topics.includes('wallet')&&/\b(?:status|pending|approved|accepted|rejected|verify|where (?:is|are) my (?:payment|receipt|credits?))\b|የክፍያ ሁኔታ/iu.test(text);
   // Only app-authored public guidance goes to Gemini. Render account status and directory matches locally.
   const greeting=/^(?:(?:hi|hey|hello|selam|ሰላም)[!. ]*|)$/iu.test(text);
   const thanks=/^(?:thanks?(?: you)?|thank you|amesegenalehu|አመሰግናለሁ|እናመሰግናለን)[!. ]*$/iu.test(text);
@@ -273,11 +293,6 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const draft=await composeSupportReply(lang,brief,fallback,safeQuestion||undefined);
   const answer=[draft||fallback];
   answer.push(...parts.flatMap(part=>part.details?[part.details]:[]));
-  if(givingStatus) answer.push(await latestPayment(db,message.chat.id,lang));
-  if(topics.includes('therapists')||topics.includes('booking')&&/\b(?:rates?|prices?|cost|how much)\b|ዋጋ/iu.test(text)) {
-    const matches=await directoryMatches(question.languageFilter,question.onlineOnly,lang);
-    if(matches) answer.push(matches);
-  }
   if(first&&!optedIn) answer.push(consentNote(lang));
   if(submittingReceipt&&receiptAvailable&&process.env.GEMINI_SUPPORT_RECEIPT_READING==='true'&&aiAllowed) {
     answer.push(t('If you want Gemini to read the document before staff review, add SCAN RECEIPT as its caption.','Gemini ለመምረጥ ከደረሰኞት ጋር SCAN RECEIPT ብለው ይጻፉ።'));
@@ -291,7 +306,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   };
 }
 
-export async function handleTelegramBusinessMessage(message:BusinessMessage) {
+export async function handleTelegramBusinessMessage(message:BusinessMessage,callback?:{id:string;data:string}) {
   const connectionID=message.business_connection_id;
   if(!connectionID||connectionID.length>128||message.chat?.type!=='private'||message.sender_business_bot||
     !Number.isSafeInteger(message.from?.id)||message.from?.is_bot||!Number.isSafeInteger(message.chat.id)||message.chat.id<=0||
@@ -304,12 +319,13 @@ export async function handleTelegramBusinessMessage(message:BusinessMessage) {
 
   const db=serviceDb();
   if(!await isSupportOwner(db,connection.user)) return;
-  const {data:state,error}=await db.rpc('claim_telegram_support_chat',{
-    connection:connectionID,peer:message.chat.id,incoming:message.message_id,
+  const {data:state,error}=await db.rpc(callback?'claim_telegram_support_action':'claim_telegram_support_chat',{
+    connection:connectionID,peer:message.chat.id,...(callback?{}:{incoming:message.message_id}),
   }).maybeSingle<ChatState>();
   if(error) throw error;
   const chatRow=()=>db.from('telegram_support_chats').select('last_message_id').eq('connection_id',connectionID).eq('chat_id',message.chat.id);
   if(!state){
+    if(callback)throw new Error('Support chat is processing');
     const {data,error}=await chatRow().maybeSingle();
     if(error||!data||Number(data.last_message_id)<message.message_id) throw new Error('Support chat is processing');
     return;
@@ -319,10 +335,10 @@ export async function handleTelegramBusinessMessage(message:BusinessMessage) {
   try {
     const lang=supportLanguage(message.text||message.caption||'',state.language);
     const patch:StatePatch=ownerReply
-      ? {mode:message.text?.trim()==='/resume_ai'?'new':'human',consent_until:null,last_topic:null}
-      : await handleSupportConversation(db,message,state,lang);
+      ? {mode:message.text?.trim()==='/resume_ai'?'new':'human',consent_until:null,last_topic:null,flow:null}
+      : await handleSupportConversation(db,message,state,lang,callback?.data);
     const {error:saveError}=await db.from('telegram_support_chats').update({
-      ...patch,language:ownerReply?state.language:lang,last_message_id:message.message_id,lease_token:null,lease_until:null,
+      ...patch,language:ownerReply?state.language:lang,...(callback?{}:{last_message_id:message.message_id}),lease_token:null,lease_until:null,
     }).eq('connection_id',connectionID).eq('chat_id',message.chat.id).eq('lease_token',state.lease_token);
     if(saveError) throw saveError;
   } catch(error) {

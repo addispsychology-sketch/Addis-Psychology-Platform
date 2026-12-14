@@ -24,7 +24,9 @@ export async function GET(request: Request) {
     ...p,
     application: appMap.has(p.user_id) ? {...appMap.get(p.user_id),telegram_id:telegramMap.get(p.user_id)} : null
   }));
-  return Response.json({users:users.data.users.map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata.full_name==='string'?u.user_metadata.full_name:'Member'})),practices:mergedPractices,payments:payments.data,refunds:refunds.data,requests:requests.data,statuses:statuses.data,appointments:appointments.data,page},{headers:{'Cache-Control':'no-store'}});
+  const clientPayments=(payments.data||[]).map(p=>({...p,source_telegram_id:p.source_telegram_id||telegramMap.get(p.user_id)||null}));
+  const clientAppointments=(appointments.data||[]).map(a=>({...a,client_name:a.source_telegram_id?`${a.client_name} · Telegram ${a.source_telegram_id}`:a.client_name}));
+  return Response.json({users:users.data.users.map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata.full_name==='string'?u.user_metadata.full_name:'Member'})),practices:mergedPractices,payments:clientPayments,refunds:refunds.data,requests:requests.data,statuses:statuses.data,appointments:clientAppointments,page},{headers:{'Cache-Control':'no-store'}});
  }catch(error){return apiError(error)}
 }
 export async function POST(request: Request) {

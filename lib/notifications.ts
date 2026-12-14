@@ -39,11 +39,12 @@ export async function deliverNotifications() {
         }
         let summary = job.summary;
         if (job.appointment_id) {
-          const { data: a, error: appointmentError } = await db.from('appointments').select('status,starts_at').eq('id', job.appointment_id).single();
+          const { data: a, error: appointmentError } = await db.from('appointments').select('status,starts_at,source_telegram_id').eq('id', job.appointment_id).single();
           if (appointmentError) throw new Error('Appointment unavailable');
           if (job.kind === 'reminder' && (a.status !== 'confirmed' || Date.parse(a.starts_at) <= Date.now())) skip = true;
           if (job.kind === 'appointment' && !summary.includes(a.status)) skip = true;
           summary += '\n' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Addis_Ababa', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(a.starts_at)) + ' · Addis Ababa time (UTC+3)';
+          if(job.admin_chat_id&&a.source_telegram_id)summary+='\nTelegram client: '+a.source_telegram_id;
         }
 
         if (!skip && job.channel === 'telegram') {
@@ -72,7 +73,7 @@ export async function deliverNotifications() {
               form.set('reply_markup',JSON.stringify(markup));
               await telegram('sendDocument',form);
             } else if(receiptId) {
-              const {data:payment,error}=await db.from('payment_requests').select('proof_path,kind,method,principal_cents,fee_cents,debt_component_cents').eq('id',receiptId).single();
+              const {data:payment,error}=await db.from('payment_requests').select('proof_path,kind,method,principal_cents,fee_cents,debt_component_cents,source_telegram_id').eq('id',receiptId).single();
               if(error) throw new Error('Receipt lookup failed');
               if(payment.proof_path) {
                 const {data:file,error:downloadError}=await db.storage.from(PROOF_BUCKET).download(payment.proof_path);
@@ -81,7 +82,7 @@ export async function deliverNotifications() {
                 const form=new FormData();
                 form.set('chat_id', String(chatId));
                 form.set('document', file, `addis-receipt-${receiptId.slice(0,8)}.${extension}`);
-                form.set('caption', `Receipt for review · ${payment.kind==='debt'?'Balance repayment':payment.kind}\n${payment.method.toUpperCase()} · ${moneyCents(Number(payment.principal_cents)+Number(payment.fee_cents)+Number(payment.debt_component_cents||0))}`);
+                form.set('caption', `Receipt for review · ${payment.kind==='debt'?'Balance repayment':payment.kind}\n${payment.method.toUpperCase()} · ${moneyCents(Number(payment.principal_cents)+Number(payment.fee_cents)+Number(payment.debt_component_cents||0))}${payment.source_telegram_id?'\nTelegram client: '+payment.source_telegram_id:''}`);
                 form.set('reply_markup',JSON.stringify(markup));
                 await telegram('sendDocument',form);
               } else {
@@ -144,9 +145,6 @@ export async function deliverNotifications() {
         }
         const { error: saveError } = await db.from('notification_jobs').update({ delivered_at: new Date().toISOString(), last_error: skip ? 'Skipped: disabled, no verified destination, or superseded' : null, lease_until: null }).eq('id', job.id).eq('lease_token', job.lease_token);
         if (saveError) throw new Error('Delivery acknowledgement failed');
-        if(job.kind==='telegram_support'&&job.support_proof_path&&!skip) {
-          await db.storage.from(SUPPORT_RECEIPT_BUCKET).remove([job.support_proof_path]).then(()=>{},()=>{});
-        }
         delivered++;
       } catch {
         failed++;

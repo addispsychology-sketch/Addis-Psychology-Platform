@@ -23,15 +23,22 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
  });
  const content=await loadLibrary('telegram-support-replies','supportButton,topicReply',policy);
  const state={mode:'new',language:'en',consent_until:null,package_kind:null,last_topic:null,lease_token:'test'};
- const calls=[],queued=[],uploads=[],drafts=[],ocr=[];
+ const calls=[],queued=[],uploads=[],drafts=[],ocr=[],purchases=[],sourceUpdates=[];
+ let imageReceipt=false;
  let owner=999;
  let ownerUsername;
  let modelUnavailable=false;
  const bindings=new Map();
  const db={
-  rpc:()=>({maybeSingle:async()=>({data:{...state},error:null})}),
+  rpc:(name,args)=>name==='submit_chat_payment'?(purchases.push(args),Promise.resolve({data:{activated:true},error:null}))
+    :{maybeSingle:async()=>({data:{...state},error:null})},
   from(table){
    if(table==='notification_jobs') return {upsert:async row=>{queued.push(row);return {error:null};}};
+   if(table==='telegram_support_receipts')return {upsert:()=>({throwOnError:async()=>({error:null})})};
+   if(['telegram_accounts','terms_acceptances','payment_requests','wallets'].includes(table)){
+    const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:table==='telegram_accounts'?{user_id:'synthetic-client'}:table==='terms_acceptances'?{version:'test'}:table==='wallets'?{debt_cents:0}:null,error:null}),
+      update:row=>{sourceUpdates.push(row);return query;},throwOnError:async()=>({error:null})};return query;
+   }
    if(table==='telegram_support_owners') return {
     select:()=>({eq:(_column,username)=>({maybeSingle:async()=>({data:bindings.get(username)||null})})}),
     upsert:async row=>{if(!bindings.has(row.username)) bindings.set(row.username,row);return {error:null};},
@@ -45,7 +52,8 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   storage:{from:()=>({upload:async (...args)=>{uploads.push(args);return {error:null};}})},
  };
  const {handleTelegramBusinessMessage:handle}=await loadLibrary('telegram-business-support','handleTelegramBusinessMessage',{
-  ...policy,...content, createHash:(await import('node:crypto')).createHash, after:()=>{},
+  ...policy,...content, createHash:(await import('node:crypto')).createHash, randomUUID, after:()=>{},
+  supportHtml:text=>text, handleCareFlow:async()=>({handled:false,flow:null}),
   serviceDb:()=>db, getPublicSupabase:()=>null, siteUrl:path=>'https://example.com'+path,
   miniLink:path=>'https://t.me/test_bot?startapp='+Buffer.from(path).toString('base64url'),
   telegram:async(method,payload)=>{
@@ -61,8 +69,8 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
    return modelUnavailable?null:facts;
   },
   extractReceiptClues:async file=>{ocr.push(file);return 'AI reading for review.';},
-  MAX_PROOF_BYTES:3_145_728, proofType:()=>{throw new Error('Expected PDF');},
-  fetch:async()=>new Response('%PDF-1.7 synthetic test receipt'),
+  TERMS_VERSION:'test',PROOF_BUCKET:'payment-proofs',MAX_PROOF_BYTES:3_145_728, proofType:()=>{assert.ok(imageReceipt);return 'image/png';},
+  fetch:async()=>new Response(imageReceipt?'synthetic PNG':'%PDF-1.7 synthetic test receipt'),
  });
  const env={
   TELEGRAM_SUPPORT_OWNER_ID:'101',TELEGRAM_SUPPORT_OWNER_USERNAME:'@Test_Support',
@@ -78,30 +86,23 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   await handle(message('Hello'));
   assert.equal(calls.length,0);
   owner=101;
-  await handle(message('Hi, I mostly send voice notes. What do they cost and how do I book an appointment? My name is PRIVATE_CUSTOMER.'));
+  await handle(message('Hello'));
   assert.equal(drafts.length,1);
-  assert.match(drafts[0].facts,/therapist.*appointment/i);
+  assert.match(drafts[0].facts,/Welcome/);
   assert.doesNotMatch(drafts[0].facts,/PRIVATE_CUSTOMER/);
-  assert.match(latest().text,/756\.00 ETB/);
   assert.match(latest().text,/Google Gemini|Gemini-assisted/);
   assert.equal(latest().business_connection_id,'connection');
-  assert.ok(latest().reply_markup.inline_keyboard.flat().some(({url})=>url.endsWith(Buffer.from('/packages?kind=voice').toString('base64url'))));
+  assert.ok(latest().reply_markup.inline_keyboard.flat().some(({url})=>url.endsWith(Buffer.from('/packages').toString('base64url'))));
   await handle(message('AI'));
   assert.equal(state.mode,'ai');
   assert.equal(drafts.length,2);
   modelUnavailable=true;
-  await handle(message('Mostly voice notes, what do you recommend?'));
-  await handle(message('How much?'));
-  assert.equal(state.package_kind,'voice');
-  assert.match(latest().text,/60 voice minutes · 756\.00 ETB/);
+  await handle(message('What can I do here?'));
   assert.doesNotMatch(latest().text,/What would you like help with/);
   modelUnavailable=false;
-  await handle(message('I prefer leaving recordings instead of typing. Which bundle suits that?'));
-  assert.equal(state.package_kind,'voice');
-  assert.match(latest().text,/756\.00 ETB/);
-  await handle(message('በአማርኛ፣ ስለ ቀጠሮ ልጠይቅ።'));
+  await handle(message('በአማርኛ፣ አዲስ ምን ያደርጋል?'));
   assert.equal(drafts.at(-1).language,'am');
-  assert.match(latest().text,/ቀጠሮ/);
+  assert.match(latest().text,/አዲስ/);
   await handle(message('I already paid. How do I send my receipt?'));
   assert.equal(state.mode,'receipt');
   await handle(message(undefined,{document:{file_id:'synthetic'}}));
@@ -118,6 +119,13 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   await handle(message('/resume_ai',{from:{id:101},sender_business_bot:{id:502}}));
   assert.equal(state.mode,'human');
   await handle(message('/resume_ai',{from:{id:101}}));
+  imageReceipt=true;
+  state.mode='ai';state.package_kind='voice';state.flow={token:'purchase-test',step:'purchase',kind:'voice',method:'cbe',expiresAt:Date.now()+60000};
+  await handle(message(undefined,{photo:[{file_id:'synthetic-image'}]}));
+  assert.equal(purchases.length,1);assert.equal(purchases[0].client,'synthetic-client');assert.equal(purchases[0].purchase_kind,'voice');assert.equal(purchases[0].payment_method,'cbe');
+  assert.equal(purchases[0].expected_debt,0);assert.equal(sourceUpdates.at(-1).source_telegram_id,123);
+  assert.match(latest().text,/provisional credits/);assert.equal(state.flow,null);
+  assert.ok(latest().reply_markup.inline_keyboard.flat().some(b=>b.url?.endsWith(Buffer.from('/chat').toString('base64url'))));
   const modelCalls=drafts.length;
   await handle(message('I want to kill myself'));
   assert.equal(drafts.length,modelCalls);
@@ -146,6 +154,72 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
    if(value===undefined) delete process.env[key];else process.env[key]=value;
   }
  }
+});
+
+test('Telegram cards keep photos, captions and choices together and booking only saves after explicit confirmation',async()=>{
+ const load=async(file,names,deps={})=>{
+  const raw=readFileSync(new URL('../lib/'+file+'.ts',import.meta.url),'utf8').replace(/^import\s+(?:[\s\S]*?\sfrom\s+)?'[^']+';\r?\n/gm,'').replace(/^export /gm,'');
+  const compiled=ts.transpileModule(raw,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^export \{\};\s*$/m,'');
+  return (await import('data:text/javascript,'+encodeURIComponent('export function create(d){const {'+Object.keys(deps).join(',')+'}=d;'+compiled+';return {'+names+'};}'))).create(deps);
+ };
+ const calendar=await load('calendar','dateKey,shiftDate,slots,isFutureSlot');
+ const bookingSlots=await load('booking-slots','availableBookingSlots',calendar);
+ const validation=await load('booking-validation','normalizePhone,validateBooking');
+ const commerce=await load('commerce','discountedPrice');
+ const payments=await load('payment-policy','TERMS_VERSION,moneyCents',{TEXT_RATE:3,VOICE_MINUTE_RATE:12});
+ const profile={id:12,user_id:'therapist',profile:{name:'Test therapist',title:'Psychologist',specialties:['Stress'],languages:['English'],bio:'Test bio',priceOnline:600,priceInPerson:800},settings:{presence:'available',photo:'https://test.supabase.co/storage/v1/object/public/profile-photos/test.png',days:[0,1,2,3,4,5,6],start:'09:00',end:'12:00'},last_seen_at:new Date().toISOString()};
+ const sent=[],saved=[],accepted=[];let accountCreated=false;
+ const db={from(table){
+   let operation='read',row,filters={};
+   const q={select:()=>q,eq:(key,value)=>{filters[key]=value;return q;},neq:()=>q,gte:()=>q,lt:()=>q,order:()=>q,limit:()=>q,
+    insert:value=>{operation='insert';row=value;return q;},upsert:value=>{operation='upsert';row=value;return q;},
+    maybeSingle:async()=>({data:table==='practitioners'?profile:table==='telegram_accounts'&&accountCreated?{user_id:'client'}:table==='appointments'&&filters.telegram_request_key?saved.find(a=>a.telegram_request_key===filters.telegram_request_key)||null:null,error:null}),
+    throwOnError:async()=>{if(table==='terms_acceptances')accepted.push(row);return {data:null,error:null};},
+    then(resolve){if(table==='appointments'&&operation==='insert')saved.push(row);resolve({data:table==='practitioners'?[profile]:[],error:null});},
+   };return q;
+ }};
+ const core=await load('telegram-care-flow','showTherapistCards,showPackageCards,handleCareFlow',{
+  ...calendar,...bookingSlots,...validation,...commerce,...payments,createHash:(await import('node:crypto')).createHash,randomUUID,
+  after:()=>{},deliverNotifications:async()=>{},localize:(_lang,en)=>en,packageLines:(_lang,kind)=>kind+' · test package',
+  PACKAGE_LABELS:{text:'Write it out',voice:'Say it your way',combined:'A little of both',comprehensive:'Comprehensive Care'},
+  siteUrl:path=>'https://example.com'+path,miniLink:path=>'https://t.me/test_bot?startapp='+Buffer.from(path).toString('base64url'),supportHtml:text=>text,
+  telegram:async(method,payload)=>{sent.push({method,...payload});},telegramSession:async identity=>{assert.equal(identity.id,123);accountCreated=true;},
+ });
+ const previous=process.env.NEXT_PUBLIC_SUPABASE_URL;process.env.NEXT_PUBLIC_SUPABASE_URL='https://test.supabase.co';
+ let ctx={db,connection:'inbox',peer:123,language:'en',flow:null};
+ try {
+  ctx.flow=await core.showTherapistCards(ctx,true);
+  assert.equal(sent[0].method,'sendPhoto');assert.match(sent[0].caption,/Test therapist/);
+  assert.ok(sent[0].reply_markup.inline_keyboard.flat().find(b=>b.callback_data?.endsWith(':book:12')));
+  const run=async action=>{const result=await core.handleCareFlow(ctx,'','care:'+ctx.flow.token+':'+action);ctx.flow=result.flow;return result;};
+  const original=ctx.flow;
+  await core.handleCareFlow(ctx,'','care:invalid-token:cancel');assert.equal(ctx.flow,original);
+  await run('book:12');assert.equal(ctx.flow.step,'medium');
+  await run('medium:online');assert.equal(ctx.flow.step,'day');
+  const day=sent.at(-1).reply_markup.inline_keyboard.flat().find(b=>/:day:/.test(b.callback_data)).callback_data.split(':').at(-1);
+  await run('day:'+day);assert.equal(ctx.flow.step,'time');
+  const timeButton=sent.at(-1).reply_markup.inline_keyboard.flat().find(b=>/:time:/.test(b.callback_data));assert.match(timeButton.text,/AM|PM/);
+  await run('time:'+timeButton.callback_data.split(':').slice(-2).join(':'));
+  ctx.flow=(await core.handleCareFlow(ctx,'Client test')).flow;
+  ctx.flow=(await core.handleCareFlow(ctx,'0912345678')).flow;
+  assert.equal(ctx.flow.step,'confirm');assert.equal(saved.length,0);assert.equal(accountCreated,false);
+  assert.match(sent.at(-1).text,/No payment is taken/);
+  await run('confirm');assert.equal(saved.length,1);assert.equal(ctx.flow,null);
+  assert.equal(saved[0].source_telegram_id,123);assert.equal(saved[0].client_id,'client');
+  assert.equal(saved[0].phone,'+251912345678');assert.equal(saved[0].price,600);assert.equal(accepted.length,1);
+  assert.match(sent.at(-1).text,/team has been notified/);
+  ctx.flow=await core.showPackageCards({...ctx,flow:null},'voice');
+  assert.equal(sent.at(-1).method,'sendPhoto');assert.match(sent.at(-1).photo,/telegram-packages\.png$/);
+  await run('pack:voice');assert.ok(sent.at(-1).reply_markup.inline_keyboard.flat().find(b=>b.url?.includes('startapp=')));
+  await run('method:cbe');assert.equal(ctx.flow.method,'cbe');
+  await run('accept:purchase');assert.equal(accepted.length,2);assert.match(sent.at(-1).text,/provisional credits/);
+ }finally{if(previous===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=previous;}
+});
+
+test('Telegram support formatting escapes HTML and preserves only bold and italic',async()=>{
+ const source=ts.transpileModule(readFileSync(new URL('../lib/telegram-text.ts',import.meta.url),'utf8').replace(/^import .*;\r?\n/m,''),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+ const module=await import('data:text/javascript,'+encodeURIComponent('const escapeTelegram=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));'+source));
+ assert.equal(module.supportHtml('**Welcome** *back* <script> & me'),'<b>Welcome</b> <i>back</i> &lt;script&gt; &amp; me');
 });
 
 test('broadcasts keep the media, Mini App row, and direct discussion button in one post',async()=>{

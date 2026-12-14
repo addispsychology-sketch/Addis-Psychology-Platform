@@ -14,6 +14,7 @@ import '@/components/workspaces.css';
 import AdminBroadcast from '@/components/AdminBroadcast';
 import {AdminAssessments} from '@/components/AssessmentManagement';
 import AdminFinance from '@/components/AdminFinance';
+import AdminTelegramReceipts from '@/components/AdminTelegramReceipts';
 
 type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'finance' | 'broadcast' | 'settings' | 'assessments';
 
@@ -61,6 +62,7 @@ interface LivePractice {
 interface LivePayment {
   id: string;
   user_id: string;
+  source_telegram_id?:number|string;
   kind: string;
   principal_cents: number;
   fee_cents?: number;
@@ -989,6 +991,7 @@ export default function AdminPortal() {
           {tab === 'packages' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <h1>{t('Package Sales & Payment Approvals', 'የጥቅሎች ሽያጭና ክፍያ ማጽደቅ')}</h1>
+              <AdminTelegramReceipts adminRequest={adminRequest}/>
 
               {/* ── Payment Requests (requires admin action) ── */}
               <div style={{ margin: '24px 0' }}>
@@ -1063,6 +1066,7 @@ export default function AdminPortal() {
                                 </td>
                                 <td data-label={t('Client ID', 'ደንበኛ')}>
                                   <span style={{ fontSize: '12px', fontFamily: 'Space Mono, monospace' }}>{userEmail}</span>
+                                  {p.source_telegram_id&&<small style={{display:'block'}}>Telegram {p.source_telegram_id}</small>}
                                 </td>
                                 <td data-label={t('Package', 'ጥቅል')} style={{ textTransform: 'capitalize', fontWeight: 700 }}>
                                   {p.kind === 'comprehensive' ? '⭐ Comprehensive Care' : p.kind==='debt'?'Balance repayment':p.kind}

@@ -2,6 +2,7 @@ import { handleBotUpdate, type BotUpdate } from '@/lib/telegram-bot';
 import { handleTelegramBusinessMessage, type BusinessMessage } from '@/lib/telegram-business-support';
 import { equalSecret } from '@/lib/telegram-validation';
 import { serviceDb } from '@/lib/server-services';
+import { telegram } from '@/lib/telegram-server';
 
 export const maxDuration = 60;
 
@@ -20,7 +21,13 @@ export async function POST(request: Request) {
       return data?.processed_at ? Response.json({ ok: true }) : new Response('Processing', { status: 503 });
     }
     try {
-      if(update.business_message) await handleTelegramBusinessMessage(update.business_message);
+      const callback=update.callback_query as {id:string;data?:string;from:{id:number;is_bot?:boolean};message?:BusinessMessage}|undefined;
+      if(callback?.data?.startsWith('care:')&&callback.message?.business_connection_id){
+        await telegram('answerCallbackQuery',{callback_query_id:callback.id});
+        await handleTelegramBusinessMessage({...callback.message,from:callback.from,sender_business_bot:undefined,text:'',caption:undefined},
+          {id:callback.id,data:callback.data});
+      }
+      else if(update.business_message) await handleTelegramBusinessMessage(update.business_message);
       else await handleBotUpdate(update);
     }
     catch { await db.from('telegram_updates').update({ lease_until: new Date(0).toISOString() }).eq('update_id', update.update_id).eq('lease_token', lease); throw new Error('Unavailable'); }
