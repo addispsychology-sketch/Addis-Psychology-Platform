@@ -1,7 +1,14 @@
-import { localize, packageLines, type PackageKind, type SupportLanguage, type SupportTopic } from './telegram-support-policy';
+import { localize, packageLines, SUPPORT_TOPICS, type PackageKind, type SupportLanguage, type SupportTopic } from './telegram-support-policy';
+import { TEXT_RATE, VOICE_MINUTE_RATE } from './commerce';
 
 export type SupportButton = { text: string; path: string };
 export type SupportReplyPart = { text:string; button?:SupportButton; details?:string };
+
+export function publicSupportFacts(lang:SupportLanguage,therapists:unknown[],selectedTherapist?:number|null,bookingStep?:string|null) {
+  return JSON.stringify({services:SUPPORT_TOPICS.map(topic=>{
+    const part=topicReply(topic,lang,null);return {topic,description:part.text,details:part.details};
+  }),rates:{textETB:TEXT_RATE,voiceMinuteETB:VOICE_MINUTE_RATE,packageFeePercent:5},therapists,selectedTherapist:selectedTherapist||null,bookingStep:bookingStep||null,replyLanguage:lang==='am'?'Amharic':'English'});
+}
 
 export function supportButton(lang:SupportLanguage,path:string,en:string,am:string):SupportButton {
   return {text:localize(lang,en,am),path};

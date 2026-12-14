@@ -5,14 +5,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceDb, siteUrl } from './server-services';
 import { miniLink, telegram } from './telegram-server';
 import { deliverNotifications } from './notifications';
-import { composeSupportReply, extractReceiptClues, understandSupportQuestion } from './gemini-support';
+import { composeSupportReply, extractReceiptClues, understandSupportQuestion, type SupportTurn } from './gemini-support';
 import { MAX_PROOF_BYTES, proofType } from './payment-proof';
 import {
   localize, needsHuman, PACKAGE_LABELS, publicSupportQuestion, SUPPORT_RECEIPT_BUCKET, supportLanguage, supportQuestion, urgentSafety,
   type PackageKind, type SupportLanguage, type SupportTopic,
 } from './telegram-support-policy';
-import { supportButton, topicReply, type SupportButton, type SupportReplyPart } from './telegram-support-replies';
-import { handleCareFlow, showPackageCards, showTherapistCards, telegramWallet, telegramAccountActive, type CareFlow, type CareContext } from './telegram-care-flow';
+import { supportButton, topicReply, publicSupportFacts, type SupportButton, type SupportReplyPart } from './telegram-support-replies';
+import { handleCareFlow, showPackageCards, showTherapistCards, telegramWallet, telegramAccountActive, careDirectoryFacts, beginCareBooking, type CareFlow, type CareContext } from './telegram-care-flow';
 import { supportHtml } from './telegram-text';
 import { PROOF_BUCKET } from './payment-proof';
 import { TERMS_VERSION } from './payment-policy';
@@ -38,9 +38,10 @@ type ChatState = {
   package_kind: PackageKind|null;
   last_topic: SupportTopic|null;
   flow:CareFlow|null;
+  dialogue?:SupportTurn[];
   lease_token: string;
 };
-type StatePatch = Partial<Pick<ChatState,'mode'|'language'|'consent_until'|'package_kind'|'last_topic'|'flow'>>;
+type StatePatch = Partial<Pick<ChatState,'mode'|'language'|'consent_until'|'package_kind'|'last_topic'|'flow'|'dialogue'>>;
 const ownerIDs = () => (process.env.TELEGRAM_ADMIN_IDS||'').split(',').map(id=>id.trim()).filter(id=>/^\d+$/.test(id));
 const reviewChat = () => {
   const selected=process.env.TELEGRAM_SUPPORT_ADMIN_CHAT_ID?.trim();
@@ -149,6 +150,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const button=(path:string,en:string,am:string)=>supportButton(lang,path,en,am);
   const care:CareContext={db,connection:message.business_connection_id!,peer:message.chat.id,language:lang,flow:state.flow||null};
   const optedIn=/^\/?(?:ai|resume(?:[_ -]ai)?)[.! ]*$/i.test(text);
+  const greeting=/^(?:hi|hey|hello|selam|ሰላም)[\s,!.?]*$/iu.test(text);
   const say=async(reply:string,buttons:SupportButton[]=[],polish=true)=>{
     const unique=[...new Map(buttons.map(action=>[action.path,action])).values()].slice(0,3);
     const row=unique.map(({text,path})=>{
@@ -163,18 +165,25 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   };
 
   const aiAllowed=!!state.consent_until&&Date.parse(state.consent_until)>Date.now();
-  if(!urgentSafety(text)&&!needsHuman(text)&&(callback||state.flow&&['name','phone','confirm','medium','day','time'].includes(state.flow.step)||/^(?:cancel|ሰርዝ)$/iu.test(text))){
+  const asksAnotherQuestion=greeting||/\?/.test(text)||supportQuestion(text).topics.length>0;
+  if(!urgentSafety(text)&&!needsHuman(text)&&(callback||!asksAnotherQuestion&&state.flow&&['name','phone','confirm','medium','day','time'].includes(state.flow.step)||/^(?:cancel|ሰርዝ)$/iu.test(text))){
     const result=await handleCareFlow(care,text,callback);
     if(result.handled)return {flow:result.flow,...(result.flow?.kind?{package_kind:result.flow.kind}:{})};
   }
   const question=supportQuestion(text,state.last_topic,state.package_kind);
   const safeQuestion=aiAllowed?publicSupportQuestion(text):'';
-  const understood=state.mode!=='human'&&safeQuestion&&!message.document&&!message.photo&&
-    !urgentSafety(text)&&!needsHuman(text)&&!/^\/?ai[.! ]*$/i.test(text)
-      ? await understandSupportQuestion(safeQuestion,state.last_topic,state.package_kind):null;
+  const canPlan=state.mode!=='human'&&safeQuestion&&!greeting&&!optedIn&&!message.document&&!message.photo&&!urgentSafety(text)&&!needsHuman(text);
+  const directory=canPlan?await careDirectoryFacts(care):[];
+  const facts=canPlan?publicSupportFacts(lang,directory,state.flow?.therapist,state.flow?.step):'';
+  const recentDialogue=(state.dialogue||[]).filter(turn=>(turn.at||0)>Date.now()-30*60*1000);
+  const understood=canPlan?await understandSupportQuestion(safeQuestion,state.last_topic,state.package_kind,{history:recentDialogue,facts}):null;
+  const remember=(reply:string,patch:StatePatch):StatePatch=>safeQuestion?{...patch,dialogue:[...recentDialogue.slice(-4),
+    {role:'user',text:safeQuestion.slice(0,800),at:Date.now()},{role:'assistant',text:reply.slice(0,800),at:Date.now()}]}:patch;
   if(understood?.care==='support') {
     if(understood.topics.length)question.topics=understood.topics;
     if(understood.packageKind)question.packageKind=understood.packageKind;
+    if(understood.languageFilter)question.languageFilter=understood.languageFilter;
+    if(understood.onlineOnly)question.onlineOnly=true;
   }
 
   if(urgentSafety(text)||understood?.care==='urgent') {
@@ -266,17 +275,33 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const first=state.mode==='new';
   const receiptAvailable=!submittingReceipt||!!reviewChat();
   const topics=question.topics.slice(0,4);
-  if(topics.includes('packages')) {
-    const flow=await showPackageCards(care,question.packageKind);
-    return {flow,last_topic:'packages',...(question.packageKind?{package_kind:question.packageKind}:{}),mode:state.mode==='new'?'offered':state.mode};
+  const decliningAction=/^(?:no\b|not\b|don['’]t\b|do not\b)|\bnot (?:choosing|selecting|booking)\b/iu.test(text);
+  const action=greeting||optedIn||!understood&&decliningAction?'answer':understood?.action;
+  const reply=understood?.reply;
+  const conversationalMode=aiAllowed||optedIn?'ai' as const:first?'offered' as const:state.mode==='receipt'?'offered' as const:state.mode;
+  if(action==='book'&&understood?.therapistId&&directory.some(p=>p.id===understood.therapistId&&(!understood.genderFilter||p.gender===understood.genderFilter))){
+    if(reply)await say(reply,[],false);
+    const flow=await beginCareBooking(care,understood.therapistId,understood.medium);
+    return remember(reply||'Started the requested booking.',{flow,last_topic:'booking',mode:conversationalMode});
   }
-  if(topics.includes('therapists')||topics.includes('booking')) {
-    const flow=await showTherapistCards(care,question.onlineOnly,0,question.languageFilter);
-    return {flow,last_topic:topics.includes('booking')?'booking':'therapists',mode:state.mode==='new'?'offered':state.mode};
+  if(action==='packages'||!action&&topics.includes('packages')) {
+    if(reply)await say(reply,[],false);
+    const flow=await showPackageCards(care,question.packageKind);
+    return remember(reply||'Showed package options.',{flow,last_topic:'packages',...(question.packageKind?{package_kind:question.packageKind}:{}),mode:conversationalMode});
+  }
+  if(action==='therapists'||!action&&(topics.includes('therapists')||topics.includes('booking'))) {
+    if(reply)await say(reply,[],false);
+    const localGender=/\bfemale\b/i.test(text)?'Female':/\bmale\b/i.test(text)?'Male':undefined;
+    const flow=await showTherapistCards(care,question.onlineOnly,0,question.languageFilter,understood?.genderFilter||localGender);
+    return remember(reply||'Showed matching therapist profiles.',{flow,last_topic:topics.includes('booking')?'booking':'therapists',mode:conversationalMode});
   }
   if(topics.includes('wallet')){
     await say((await telegramWallet(care))+'\n\n'+(await latestPayment(db,message.chat.id,lang)),[button('/wallet','My wallet','Wallet'),button('/chat','Start chatting','ውይይት ይጀምሩ')],false);
     return {last_topic:'wallet'};
+  }
+  if(reply&&(action==='answer'||action==='book')){
+    await say(reply,[],false);
+    return remember(reply,{mode:conversationalMode,...(topics.length?{last_topic:topics[0]}:{})});
   }
   if(submittingReceipt&&!topics.includes('receipt')) topics[topics.length-1]='receipt';
   const parts=topics.map<SupportReplyPart>(topic=>topic==='receipt'&&!receiptAvailable
@@ -284,7 +309,6 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
       button:button('/wallet','Submit in Wallet','በWallet ይላኩ')}
     : topicReply(topic,lang,question.packageKind));
   // Only app-authored public guidance goes to Gemini. Render account status and directory matches locally.
-  const greeting=/^(?:(?:hi|hey|hello|selam|ሰላም)[!. ]*|)$/iu.test(text);
   const thanks=/^(?:thanks?(?: you)?|thank you|amesegenalehu|አመሰግናለሁ|እናመሰግናለን)[!. ]*$/iu.test(text);
   const fallback=parts.map(part=>part.text).join('\n\n')||(
     optedIn?t('You’re all set. Ask me a question about Addis and I’ll help you find the next step.','ተዘጋጅተዋል። ስለ አዲስ የፈለጉትን ይጠይቁ፤ የሚቀጥለውን እርምጃ እጠቁማለሁ።'):
@@ -306,7 +330,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   }
   await say(answer.join('\n\n'),buttons,false);
   return {
-    mode:receiptAvailable&&(submittingReceipt||state.mode==='receipt')?'receipt':optedIn?'ai':first?'offered':state.mode,
+    mode:receiptAvailable&&submittingReceipt?'receipt':conversationalMode,
     ...(optedIn?{consent_until:new Date(Date.now()+CONSENT_MS).toISOString()}:{}),
     ...(question.packageKind?{package_kind:question.packageKind}:{}),
     ...(topics.length?{last_topic:topics[0]}:{}),
@@ -342,7 +366,7 @@ export async function handleTelegramBusinessMessage(message:BusinessMessage,call
   try {
     const lang=supportLanguage(message.text||message.caption||'',state.language);
     const patch:StatePatch=ownerReply
-      ? {mode:message.text?.trim()==='/resume_ai'?'new':'human',consent_until:null,last_topic:null,flow:null}
+      ? {mode:message.text?.trim()==='/resume_ai'?'new':'human',consent_until:null,last_topic:null,flow:null,dialogue:[]}
       : await handleSupportConversation(db,message,state,lang,callback?.data);
     const {error:saveError}=await db.from('telegram_support_chats').update({
       ...patch,language:ownerReply?state.language:lang,...(callback?{}:{last_message_id:message.message_id}),lease_token:null,lease_until:null,

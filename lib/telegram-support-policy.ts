@@ -9,7 +9,7 @@ export const SUPPORT_TOPICS:SupportTopic[]=['packages','therapists','booking','a
 
 export function publicSupportQuestion(text:string) {
   return text.split(/(?<=[.!?\n])\s+/u).filter(sentence=>
-    !/\b(?:my name|i live|my address|my (?:diagnosis|symptoms|trauma|therapist|medication)|i (?:feel|suffer|was diagnosed|am diagnosed)|i(?:'m| am) \d)\b|ስሜ|የግል|ታምሜ|የሕክምና/u.test(sentence.toLowerCase()))
+    !/\b(?:my name|i live|my address|my (?:diagnosis|symptoms|trauma|medication)|i (?:suffer|was diagnosed|am diagnosed)|i(?:'m| am) \d)\b|ስሜ|የግል|ታምሜ|የሕክምና/u.test(sentence.toLowerCase()))
     .join(' ').replace(/https?:\/\/\S+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|@[a-z\d_]{4,}|\+?\d[\d ().-]{6,}\d/gi,'[private detail removed]')
     .slice(0,2400);
 }

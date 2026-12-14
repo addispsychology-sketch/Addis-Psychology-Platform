@@ -70,18 +70,35 @@ function profilePhoto(settings: Record<string, unknown> | null) {
         return undefined;
     }
 }
-export async function showTherapistCards(ctx: CareContext, onlineOnly: boolean, offset = 0,languageFilter?:string) {
+export async function careDirectoryFacts(ctx:CareContext) {
+    const {data,error}=await ctx.db.from('practitioners').select('id,profile,settings,last_seen_at').eq('approved',true).order('id').limit(100);
+    if(error)throw error;
+    return (data||[]).map(p=>({id:p.id,name:String(p.profile?.name||'').slice(0,90),gender:p.profile?.gender||'Unspecified',
+        languages:p.profile?.languages||[],specialties:p.profile?.specialties||[],
+        onlineNow:p.settings?.presence==='available'&&!!p.last_seen_at&&Date.now()-Date.parse(p.last_seen_at)<120000,
+        onlineRateETB:discountedPrice(Number(p.settings?.online??p.profile?.priceOnline??1200),Number(p.settings?.discount||0)),
+        inpersonRateETB:discountedPrice(Number(p.settings?.inperson??p.profile?.priceInPerson??1600),Number(p.settings?.discount||0)),
+    }));
+}
+export async function beginCareBooking(ctx:CareContext,therapist:number,medium?:'online'|'inperson') {
+    const p=await practice(ctx,therapist);
+    if(!p)throw new Error('This therapist is unavailable.');
+    const flow={...newFlow(medium?'day':'directory'),therapist,medium};
+    if(medium)return bookingDays(ctx,flow);
+    return (await handleCareFlow({...ctx,flow},'',`care:${flow.token}:book:${therapist}`)).flow;
+}
+export async function showTherapistCards(ctx: CareContext, onlineOnly: boolean, offset = 0,languageFilter?:string,genderFilter?:'Female'|'Male') {
     const t = languages(ctx.language);
     const { data, error } = await ctx.db.from('practitioners').select('id,profile,settings,last_seen_at').eq('approved', true).order('id').limit(100);
     if (error)
         throw error;
     const online = (p: NonNullable<typeof data>[number]) => p.settings?.presence === 'available' && !!p.last_seen_at && Date.now() - Date.parse(p.last_seen_at) < 120000;
-    const people = (data || []).filter(p => (!onlineOnly || online(p))&&(!languageFilter||p.profile?.languages?.some?.((language:unknown)=>typeof language==='string'&&language.toLowerCase()===languageFilter.toLowerCase()))).sort((a, b) => Number(online(b)) - Number(online(a)));
+    const people = (data || []).filter(p => (!onlineOnly || online(p))&&(!genderFilter||p.profile?.gender===genderFilter)&&(!languageFilter||p.profile?.languages?.some?.((language:unknown)=>typeof language==='string'&&language.toLowerCase()===languageFilter.toLowerCase()))).sort((a, b) => Number(online(b)) - Number(online(a)));
     const flow = newFlow('directory');
     flow.offset = offset;
     const next = { ...ctx, flow };
     if (!people.length) {
-        await sendCareMessage(next, t('No therapist is showing as online just now. You can still request a session or leave a message.', 'አሁን በመስመር ላይ ያለ ባለሙያ አይታይም። ቀጠሮ መጠየቅ ወይም መልዕክት መተው ይችላሉ።'), [[{ text: t('Browse therapists', 'ባለሙያዎችን ይመልከቱ'), value: 'browse:0' }]]);
+        await sendCareMessage(next, t(genderFilter||languageFilter?'There isn’t a listed therapist matching that preference right now. You can browse everyone if you’d like.':'No therapist is showing as online just now. You can still request a session or leave a message.', 'የሚፈልጉትን መስፈርት የሚያሟላ ባለሙያ አሁን አልተገኘም። ሁሉንም ባለሙያዎች መመልከት ይችላሉ።'), [[{ text: t('Browse therapists', 'ባለሙያዎችን ይመልከቱ'), value: 'browse:0' }]]);
         return flow;
     }
     for (const p of people.slice(offset, offset + 3)) {

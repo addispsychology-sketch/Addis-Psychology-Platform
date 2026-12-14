@@ -16,15 +16,16 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
    '}=deps;'+compiled+'\nreturn {'+names+'};}');
   return (await import(url)).create(deps);
  };
- const policy=await loadLibrary('telegram-support-policy','localize,packageLines,PACKAGE_LABELS,publicSupportQuestion,SUPPORT_RECEIPT_BUCKET,supportLanguage,supportQuestion,urgentSafety,needsHuman',{
+ const policy=await loadLibrary('telegram-support-policy','localize,packageLines,PACKAGE_LABELS,publicSupportQuestion,SUPPORT_TOPICS,SUPPORT_RECEIPT_BUCKET,supportLanguage,supportQuestion,urgentSafety,needsHuman',{
   bundles:[{id:'text',texts:100,voiceSeconds:0},{id:'voice',texts:0,voiceSeconds:3600},{id:'comprehensive',texts:250,voiceSeconds:900},{id:'combined',texts:100,voiceSeconds:3600}],
   PACKAGE_PRINCIPAL:{text:30_000,voice:72_000,comprehensive:93_000,combined:102_000},
   serviceFee:principal=>principal*0.05,moneyCents:cents=>(cents/100).toFixed(2)+' ETB',
  });
- const content=await loadLibrary('telegram-support-replies','supportButton,topicReply',policy);
+ const content=await loadLibrary('telegram-support-replies','supportButton,topicReply,publicSupportFacts',{...policy,TEXT_RATE:3,VOICE_MINUTE_RATE:12});
  assert.ok(policy.supportQuestion('umm tell me about the platform').topics.includes('overview'));
  const state={mode:'new',language:'en',consent_until:null,package_kind:null,last_topic:null,lease_token:'test'};
  const calls=[],queued=[],uploads=[],drafts=[],ocr=[],purchases=[],sourceUpdates=[];
+ const plans=[],shownGender=[],bookingChoices=[];
  let imageReceipt=false;
  let owner=999;
  let ownerUsername;
@@ -56,6 +57,9 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   ...policy,...content, createHash:(await import('node:crypto')).createHash, randomUUID, after:()=>{},
   supportHtml:text=>text, handleCareFlow:async()=>({handled:false,flow:null}),
   telegramAccountActive:async()=>true,
+  careDirectoryFacts:async()=>[{id:12,name:'Dawit',gender:'Male'}],
+  showTherapistCards:async(_ctx,_online,_offset,_language,gender)=>{shownGender.push(gender);return {token:'profiles',step:'directory',expiresAt:Date.now()+60000};},
+  beginCareBooking:async(_ctx,id,medium)=>{bookingChoices.push({id,medium});return {token:'booking',step:'day',therapist:id,medium,expiresAt:Date.now()+60000};},
   serviceDb:()=>db, getPublicSupabase:()=>null, siteUrl:path=>'https://example.com'+path,
   miniLink:path=>'https://t.me/test_bot?startapp='+Buffer.from(path).toString('base64url'),
   telegram:async(method,payload)=>{
@@ -64,8 +68,13 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
    calls.push([method,payload]);
   },
   deliverNotifications:async()=>{},
-  understandSupportQuestion:async question=>question.includes('leaving recordings')
-    ? {topics:['packages'],packageKind:'voice',care:'support'}:null,
+  understandSupportQuestion:async(question,_previous,_package,context)=>{
+    plans.push({question,context});
+    if(question.includes('female therapist'))return {topics:['therapists'],packageKind:null,care:'support',action:'therapists',genderFilter:'Female',reply:'There are no listed female therapists at the moment.'};
+    if(question.includes('explain the difference'))return {topics:['packages'],packageKind:null,care:'support',action:'answer',reply:'Text is written. Voice notes are recordings you can send when speaking feels easier.'};
+    if(question.includes('in person')&&question.includes('Dawit'))return {topics:['booking'],packageKind:null,care:'support',action:'book',therapistId:12,medium:'inperson',reply:'Let’s find a day for your in-person session with Dawit.'};
+    return null;
+  },
   composeSupportReply:async (language,brief,facts)=>{
    drafts.push({language,brief,facts});
    return modelUnavailable?null:facts;
@@ -98,6 +107,19 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   await handle(message('AI'));
   assert.equal(state.mode,'ai');
   assert.equal(drafts.length,2);
+  state.last_topic='booking';
+  const plansBeforeGreeting=plans.length;
+  await handle(message('hello,'));
+  assert.equal(plans.length,plansBeforeGreeting);assert.equal(shownGender.length,0);assert.match(latest().text,/Welcome/);
+  await handle(message('find a female therapist'));
+  assert.equal(shownGender.at(-1),'Female');assert.match(latest().text,/no listed female/);
+  await handle(message('no, explain the difference between text and voice'));
+  assert.match(latest().text,/Text is written/);assert.equal(shownGender.length,1);
+  assert.ok(plans.at(-1).context.history.some(turn=>turn.role==='user'&&turn.text==='find a female therapist'));
+  await handle(message('I want an in person session with Dawit'));
+  // Resolve the named booking without a directory loop when the model selects it.
+  assert.deepEqual(bookingChoices.at(-1),{id:12,medium:'inperson'});assert.equal(state.flow.step,'day');
+  state.flow=null;
   modelUnavailable=true;
   await handle(message('What can I do here?'));
   assert.doesNotMatch(latest().text,/What would you like help with/);
@@ -177,7 +199,7 @@ test('Telegram cards keep photos, captions and choices together and booking only
  const validation=await load('booking-validation','normalizePhone,validateBooking');
  const commerce=await load('commerce','discountedPrice');
  const payments=await load('payment-policy','TERMS_VERSION,moneyCents',{TEXT_RATE:3,VOICE_MINUTE_RATE:12});
- const profile={id:12,user_id:'therapist',profile:{name:'Test therapist',title:'Psychologist',specialties:['Stress'],languages:['English'],bio:'Test bio',priceOnline:600,priceInPerson:800},settings:{presence:'available',photo:'https://test.supabase.co/storage/v1/object/public/profile-photos/test.png',days:[0,1,2,3,4,5,6],start:'09:00',end:'12:00'},last_seen_at:new Date().toISOString()};
+ const profile={id:12,user_id:'therapist',profile:{name:'Test therapist',gender:'Male',title:'Psychologist',specialties:['Stress'],languages:['English'],bio:'Test bio',priceOnline:600,priceInPerson:800},settings:{presence:'available',photo:'https://test.supabase.co/storage/v1/object/public/profile-photos/test.png',days:[0,1,2,3,4,5,6],start:'09:00',end:'12:00'},last_seen_at:new Date().toISOString()};
  const sent=[],saved=[],accepted=[];let accountCreated=false;
  const db={from(table){
    let operation='read',row,filters={};
@@ -198,6 +220,8 @@ test('Telegram cards keep photos, captions and choices together and booking only
  const previous=process.env.NEXT_PUBLIC_SUPABASE_URL;process.env.NEXT_PUBLIC_SUPABASE_URL='https://test.supabase.co';
  let ctx={db,connection:'inbox',peer:123,language:'en',flow:null};
  try {
+  await core.showTherapistCards(ctx,false,0,undefined,'Female');
+  assert.equal(sent.at(-1).method,'sendMessage');assert.match(sent.at(-1).text,/matching that preference/);sent.length=0;
   ctx.flow=await core.showTherapistCards(ctx,true);
   assert.equal(sent[0].method,'sendPhoto');assert.match(sent[0].caption,/Test therapist/);
   assert.ok(sent[0].reply_markup.inline_keyboard.flat().find(b=>b.callback_data?.endsWith(':book:12')));

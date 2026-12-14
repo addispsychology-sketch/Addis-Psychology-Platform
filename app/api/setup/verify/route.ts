@@ -2,7 +2,8 @@ import nodemailer from 'nodemailer';
 import { equalSecret } from '@/lib/telegram-validation';
 import { serviceDb } from '@/lib/server-services';
 import { composeSupportReply, understandSupportQuestion } from '@/lib/gemini-support';
-import { topicReply } from '@/lib/telegram-support-replies';
+import { topicReply, publicSupportFacts } from '@/lib/telegram-support-replies';
+import { careDirectoryFacts } from '@/lib/telegram-care-flow';
 
 export const maxDuration = 30;
 
@@ -11,6 +12,17 @@ export async function POST(request: Request) {
   if (!process.env.NOTIFICATION_JOB_SECRET || !equalSecret(request.headers.get('authorization') || '', `Bearer ${process.env.NOTIFICATION_JOB_SECRET}`)) return new Response('Unauthorized', { status: 401 });
   const language=new URL(request.url).searchParams.get('gemini');
   if(language==='en'||language==='am') {
+    const scenario=new URL(request.url).searchParams.get('scenario');
+    if(['greeting','female','named-booking','explanation'].includes(scenario||'')){
+      const directory=await careDirectoryFacts({db:serviceDb(),connection:'diagnostic',peer:0,language,flow:null});
+      const selected=directory.find(p=>/dawit/i.test(p.name))||directory[0];
+      const question=scenario==='greeting'?'hello,':scenario==='female'?'I am looking for a female therapist':scenario==='named-booking'?`I want an in person session with ${selected?.name||'the selected therapist'}`:'No, explain the difference between text and voice. I am not choosing a package yet.';
+      const plan=await understandSupportQuestion(question,'booking',null,{facts:publicSupportFacts(language,directory),history:[
+        {role:'user',text:'I want to know about booking.'},{role:'assistant',text:'We can look at therapists and session types.'},
+      ]});
+      const passed=!!plan?.reply&&(scenario==='greeting'?plan.action==='answer':scenario==='female'?plan.genderFilter==='Female':scenario==='named-booking'?plan.action==='book'&&plan.therapistId===selected?.id&&plan.medium==='inperson':plan.action==='answer');
+      return Response.json({scenario,passed,plan},{status:passed?200:503,headers:{'Cache-Control':'no-store'}});
+    }
     const overview=new URL(request.url).searchParams.get('scenario')==='overview';
     const question=overview?'umm tell me about the platform':'I prefer leaving recordings instead of typing. Which bundle suits that?';
     const facts=overview?topicReply('overview',language,null).text:language==='am'?'በአዲስ ሳይኮሎጂ የባለሙያዎችን ዝርዝር መመልከት ይችላሉ።':'You can browse therapist profiles in the Addis Psychology app.';

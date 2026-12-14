@@ -1,0 +1,1 @@
+alter table public.telegram_support_chats add column dialogue jsonb not null default '[]'::jsonb check (jsonb_typeof(dialogue)='array' and jsonb_array_length(dialogue)<=6 and octet_length(dialogue::text)<=14000);
