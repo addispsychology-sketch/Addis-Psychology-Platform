@@ -148,6 +148,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const t=(en:string,am:string)=>localize(lang,en,am);
   const button=(path:string,en:string,am:string)=>supportButton(lang,path,en,am);
   const care:CareContext={db,connection:message.business_connection_id!,peer:message.chat.id,language:lang,flow:state.flow||null};
+  const optedIn=/^\/?(?:ai|resume(?:[_ -]ai)?)[.! ]*$/i.test(text);
   const say=async(reply:string,buttons:SupportButton[]=[],polish=true)=>{
     const unique=[...new Map(buttons.map(action=>[action.path,action])).values()].slice(0,3);
     const row=unique.map(({text,path})=>{
@@ -186,19 +187,22 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
     return {mode:'human',consent_until:null,flow:null};
   }
 
-  if(state.mode==='human') return {};
+  if(state.mode==='human') {
+    if(!optedIn)return {};
+    await say(t('**I’m back 🌿** What would you like help with? Your receipt can still be reviewed by our team while we chat.','**ተመልሻለሁ 🌿** በምን ልርዳዎት? ቡድናችን ደረሰኝዎን እየገመገመ ውይይታችንን መቀጠል እንችላለን።'));
+    return {mode:'ai',consent_until:new Date(Date.now()+CONSENT_MS).toISOString(),flow:null};
+  }
   const asksForPriority=/\b(?:need (?:someone|a therapist|help) (?:(?:right )?now|immediately|urgently|asap)|need (?:urgent|immediate) help|urgent (?:help|support)|therapist (?:asap|today)|need to talk (?:to someone )?(?:right )?now)\b|አስቸኳይ እርዳታ|አሁን ባለሙያ/iu.test(text);
   if(asksForPriority||needsHuman(text)||understood?.care==='human') {
     const queued=await queueHandoff(db,message,asksForPriority?'Customer asked for prompt human support. Check the Addis inbox.':'Customer requested a person in the Addis support inbox.');
     const reply=queued
-      ? t('I’ve flagged this for our team. A person can follow up here.','ለድጋፍ ቡድናችን አሳውቄአለሁ። የቡድኑ አባል እዚሁ ሊመልስልዎ ይችላል።')
+      ? t('I’ve flagged this for our team. A person can follow up here. Reply AI whenever you want to return to automated support.','ለድጋፍ ቡድናችን አሳውቄአለሁ። የቡድኑ አባል እዚሁ ሊመልስልዎ ይችላል። ወደ ራስ-ሰር ድጋፍ ለመመለስ AI ብለው ይጻፉ።')
       : t('A member of our team can take over here.','የቡድናችን አባል እዚህ ሊያግዝዎ ይችላል።');
     await say(asksForPriority?reply+' '+t('If you’d like to look for an available therapist while you wait, open the directory.','እስከዚያ ድረስ ዝግጁ የሆነ ባለሙያ በዝርዝሩ መፈለግ ይችላሉ።'):reply,
       asksForPriority?[button('/therapists','Find available therapists','ዝግጁ ባለሙያዎችን ይመልከቱ')]:[]);
     return {mode:'human',consent_until:null,flow:null};
   }
 
-  const optedIn=/^\/?ai[.! ]*$/i.test(text);
   const attachment=message.document||message.photo?.at(-1);
   const submittingReceipt=question.topics.includes('receipt');
   if(attachment&&(state.mode==='receipt'||submittingReceipt||state.flow?.step==='purchase')) {
@@ -252,7 +256,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
       'Thanks, your receipt is with the Addis team. They’ll check the transfer and follow up here.',
       'አመሰግናለሁ። ደረሰኝዎ ለአዲስ ቡድን ደርሷል። ዝውውሩን አረጋግጠው እዚሁ ይመልሱልዎታል።',
     ));
-    return {mode:'human',consent_until:null,flow:null};
+    return {mode:aiAllowed?'ai':'offered',flow:null};
   }
   if(attachment) {
     await say(t('If that’s a transfer receipt, reply RECEIPT so I can route it for review. For another file, reply PERSON.','ፋይሉ የክፍያ ደረሰኝ ከሆነ ደረሰኝ ብለው ይመልሱ። ለሌላ ፋይል ሰው ብለው ይጻፉ።'));
