@@ -45,7 +45,12 @@ const tours:Record<string,Step[]>={
  ],
  '/packages':[
   {target:'.package-option',title:'Choose your rhythm.',text:'Pick text, voice, or a mix. Every card shows the credits and full price.',gesture:'choose'},
-  {target:'#express-checkout h2',title:'A clear next step.',text:'Choose a package to jump here. Check the total, then follow the payment instructions.',gesture:'pay'},
+  {target:'.package-recommended',title:'A clear next step.',text:'Open any package to see its payment page. Your selection and full price go with you.',gesture:'pay'},
+ ],
+ '/packages/checkout':[
+  {target:'.payment-breakdown',title:'Your total, clearly.',text:'Check your package, service fee and total before making a transfer.',gesture:'pay'},
+  {target:'.checkout-method-grid, .checkout-signin-box',title:'Choose your way to pay.',text:'Sign in, then choose Telebirr or CBE and copy the account shown.',gesture:'choose'},
+  {target:'.checkout-upload-block, .payment-success',title:'A receipt, then room to talk.',text:'Attach your receipt and submit. New credits are ready while the team verifies your transfer.',gesture:'receipt'},
  ],
  '/wallet':[
   {target:'.wallet-credits, .wallet-empty h2, .wallet-empty h3, .wallet-empty .solid',title:'Know what’s ready to use.',text:'Your wallet keeps texts and voice minutes together. Sign in to see your balance.',gesture:'balance'},
@@ -81,11 +86,11 @@ function PageGuide({path,steps}:{path:string;steps:Step[]}) {
   if(direction>0)close();
  }
  useEffect(()=>{
-  const timer=setTimeout(()=>{try{if(!localStorage.getItem(key))setMode(current=>current==='closed'?'invite':current);}catch{}},1800);
+  const timer=setTimeout(()=>{try{if(path!=='/packages/checkout'&&!localStorage.getItem(key))setMode(current=>current==='closed'?'invite':current);}catch{}},1800);
   const replay=()=>{opener.current=document.activeElement as HTMLElement;const first=steps.findIndex(item=>visibleTarget(item.target));setStep(Math.max(0,first));setMode('tour');};
   window.addEventListener('addis-guide-open',replay);
   return()=>{clearTimeout(timer);window.removeEventListener('addis-guide-open',replay);};
- },[key,steps]);
+ },[key,steps,path]);
  useEffect(()=>{
   if(mode==='closed')return;
   const target=mode==='tour'?visibleTarget(current.target):undefined;

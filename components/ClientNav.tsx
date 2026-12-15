@@ -36,7 +36,7 @@ export default function ClientNav() {
     { href: '/wallet', label: t('Wallet', 'ቀሪ ሂሳብ'), icon: 'wallet' as const },
     { href: '/appointments', label: t('Bookings', 'ቀጠሮዎች'), icon: 'bookings' as const },
   ];
-  return <nav className="client-dock client-dock-modern" aria-label="Your care">{items.map(({ href, label, icon }) => <Link key={href} href={href} className={href === '/chat' ? 'dock-chat' : undefined} aria-current={path === href || (path==='/qa-preview'&&href==='/chat') ? 'page' : undefined}>
+  return <nav className="client-dock client-dock-modern" aria-label="Your care">{items.map(({ href, label, icon }) => <Link key={href} href={href} className={href === '/chat' ? 'dock-chat' : undefined} aria-current={path === href || (href==='/packages'&&path.startsWith('/packages/')) || (path==='/qa-preview'&&href==='/chat') ? 'page' : undefined}>
     <span className="dock-icon"><CareIcon kind={icon}/>{href === '/chat' && userId && unread > 0 && <span className="unread-badge" aria-label={`${unread} unread messages`}>{unread > 99 ? '99+' : unread}</span>}</span><span>{label}</span>
   </Link>)}</nav>;
 }

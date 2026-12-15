@@ -41,6 +41,7 @@ export async function authenticatedFetch(path: string, init: RequestInit = {}) {
     if (session) response = await send(session.access_token);
   }
   if (!response.ok) {
+    if(response.status===413)throw new Error('This file is too large to upload. Please choose a smaller file.');
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || 'Request failed. Please try again.');
   }

@@ -9,6 +9,7 @@ export async function GET(request: Request) {
   if (error || !data?.proof_path) throw new Error('Payment screenshot unavailable.');
   const signed = await db.storage.from(PROOF_BUCKET).createSignedUrl(data.proof_path, 300);
   if (signed.error) throw new Error('Could not open the screenshot. Please retry.');
-  return Response.json({ url: signed.data.signedUrl }, { headers: { 'Cache-Control': 'no-store' } });
+  const metadata=await db.storage.from(PROOF_BUCKET).info(data.proof_path);
+  return Response.json({ url: signed.data.signedUrl,mimeType:metadata.data?.contentType||null }, { headers: { 'Cache-Control': 'no-store' } });
  } catch (error) { return apiError(error); }
 }

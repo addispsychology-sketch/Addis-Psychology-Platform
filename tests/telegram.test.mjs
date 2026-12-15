@@ -66,6 +66,7 @@ test('admin receipt inbox joins both upload paths, opens private previews, and p
   },
   storage:{from:()=>({
    createSignedUrl:async()=>{signed++;return {data:{signedUrl:'https://private.example/signed'},error:null};},
+   info:async()=>({data:{contentType:'application/pdf'},error:null}),
    download:async()=>({data:new Blob([new Uint8Array([137,80,78,71,13,10,26,10])]),error:null}),
    upload:async()=>{uploads++;return {error:null};},remove:async()=>({error:null})
   })},
@@ -84,6 +85,8 @@ test('admin receipt inbox joins both upload paths, opens private previews, and p
  assert.equal(body.receipts[1].payment.id,paymentID);
  result=await route.GET(new Request('https://example.com/api/admin/telegram-receipts?reference='+ref));
  assert.equal((await result.json()).mimeType,'application/pdf');assert.equal(signed,1);
+ result=await route.GET(new Request('https://example.com/api/admin/telegram-receipts?payment='+paymentID));
+ assert.equal((await result.json()).mimeType,'application/pdf');assert.equal(signed,2,'checkout PDFs must use private storage metadata for their preview');
  const post=input=>route.POST(new Request('https://example.com/api/admin/telegram-receipts',{method:'POST',body:JSON.stringify(input)}));
  result=await post({action:'link',reference:ref,kind:'text',method:'cbe'});
  assert.equal((await result.json()).paymentId,paymentID);assert.equal(uploads,0,'retry of a linked receipt must not upload again');
@@ -93,7 +96,7 @@ test('admin receipt inbox joins both upload paths, opens private previews, and p
  assert.equal(result.status,400);assert.equal(linked,1);
  authorized=false;
  result=await route.GET(new Request('https://example.com/api/admin/telegram-receipts?reference='+ref));
- assert.equal(result.status,400);assert.equal(signed,1,'unauthorized callers must not obtain file links');
+ assert.equal(result.status,400);assert.equal(signed,2,'unauthorized callers must not obtain file links');
 });
 
 

@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- Receipt previews use temporary local blob URLs before upload. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   ImagePlus,
+  FileText,
   Landmark,
   ShieldCheck,
   Smartphone,
@@ -16,10 +17,12 @@ import {
 } from 'lucide-react';
 import { authenticatedFetch } from '@/lib/supabase';
 import { usePlatform } from './Platform';
-import { PACKAGE_PRINCIPAL, PAYEE, PAYMENT_DESTINATIONS, moneyCents, serviceFee } from '@/lib/payment-policy';
+import { PACKAGE_PRINCIPAL, PAYEE, PAYMENT_DESTINATIONS, moneyCents, serviceFee, TERMS_VERSION } from '@/lib/payment-policy';
+import { checkoutPath,type CheckoutKind } from '@/lib/packages';
+import {preparePaymentProof} from '@/lib/prepare-payment-proof';
+import TermsConsent from './TermsConsent';
 
 type PackageKind = 'text' | 'voice' | 'comprehensive' | 'combined';
-type CheckoutKind = PackageKind | 'debt';
 
 const PACKAGE_META: Record<PackageKind, { label: string; credits: string }> = {
   text: { label: 'Text Package', credits: '100 text messages' },
@@ -28,27 +31,32 @@ const PACKAGE_META: Record<PackageKind, { label: string; credits: string }> = {
   combined: { label: 'Text + Voice Bundle', credits: '100 texts + 60 voice min' },
 };
 
-const MAX_BYTES = 3 * 1024 * 1024;
-const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 export default function PaymentCheckout({
   kind = 'text',
   returnPath,
   onSuccess,
   onContinue,
+  receiptId,
+  onReceiptSaved,
 }: {
   kind?: CheckoutKind;
   returnPath?: string;
   onSuccess?: (activated: boolean) => void;
   onContinue?: () => void;
+  receiptId?:string;
+  onReceiptSaved?:(id:string)=>void;
 }) {
   const { userId, wallet, refreshWallet } = usePlatform();
   const [method, setMethod] = useState<'telebirr' | 'cbe'>('telebirr');
-  const [screenshot, setScreenshot] = useState<{ file: File; url: string } | null>(null);
+  const [screenshot, setScreenshot] = useState<{ file: File; url: string;resized:boolean } | null>(null);
+  const [preparing,setPreparing]=useState(false),[agree,setAgree]=useState(false);
+  const fileSelection=useRef(0);
+  useEffect(()=>()=>{fileSelection.current++;},[]);
   const [dragActive, setDragActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [submittedResult, setSubmittedResult] = useState<{kind:CheckoutKind;activated:boolean} | null>(null);
+  const [submittedResult, setSubmittedResult] = useState<{kind:CheckoutKind;activated:boolean;receiptId?:string;status:string} | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
 
@@ -67,21 +75,20 @@ export default function PaymentCheckout({
   const totalFormatted = moneyCents(totalCents);
   const plainAmount = (totalCents / 100).toFixed(2);
   const meta = isRepayment ? {label:'Balance repayment',credits:'Restore messaging access'} : PACKAGE_META[kind];
-  const submitted = submittedResult?.kind === kind ? submittedResult : null;
-  const alreadyPending = wallet?.payment_requests.some(payment => payment.status==='pending');
+  const trackingId=receiptId||(submittedResult?.kind===kind?submittedResult.receiptId:undefined);
+  const ownedReceipt=trackingId?wallet?.payment_requests.find(payment=>payment.id===trackingId&&payment.kind===kind):undefined;
+  const pendingPayment=wallet?.payment_requests.find(payment=>payment.status==='pending');
+  const tracked=ownedReceipt||(!trackingId?pendingPayment:undefined);
+  const submitted = tracked?{kind:tracked.kind,receiptId:tracked.id,status:tracked.status,activated:debt===0&&(tracked.status==='approved'||tracked.status==='pending'&&tracked.provisional===true)}:submittedResult?.kind===kind?submittedResult:null;
+  const needsTerms=wallet&&!wallet.terms_acceptances.some(terms=>terms.audience==='client'&&terms.version===TERMS_VERSION);
 
-  function chooseFile(file: File | null | undefined) {
+  async function chooseFile(file: File | null | undefined) {
     setNotice('');
     if (!file) return;
-    if (!ALLOWED_TYPES.has(file.type)) {
-      setNotice('Please choose a PNG, JPEG, or WebP screenshot image.');
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      setNotice('Screenshot is over 3 MB. Please crop or choose a smaller image.');
-      return;
-    }
-    setScreenshot({ file, url: URL.createObjectURL(file) });
+    const selection=++fileSelection.current;setPreparing(true);setScreenshot(null);
+    try{const prepared=await preparePaymentProof(file);if(selection===fileSelection.current)setScreenshot({...prepared,url:URL.createObjectURL(prepared.file)});}
+    catch(error){if(selection===fileSelection.current)setNotice(error instanceof Error?error.message:'Could not open this receipt. Please choose it again.');}
+    finally{if(selection===fileSelection.current)setPreparing(false);}
   }
 
   async function copyText(value: string, which: 'account' | 'amount') {
@@ -105,16 +112,17 @@ export default function PaymentCheckout({
         <div className="payment-success-badge">
           <CheckCircle2 size={32} />
         </div>
-        <h2>{submitted.activated ? 'Your credits are ready.' : 'Repayment receipt received.'}</h2>
+        <h2>{submitted.status==='rejected'?'Receipt not approved.':submitted.status==='approved'?'Payment approved.':submitted.activated?'Your credits are ready.':'Receipt received.'}</h2>
         <p>
-          {submitted.activated
+          {submitted.status==='rejected'?'This receipt could not be verified. Check your wallet for any balance due, or contact the Addis team if you need help.':submitted.status==='approved'?'Your transfer has been verified. Your current credits and payment details are saved in your wallet.':submitted.activated
             ? 'You can start messaging now while we verify your transfer. If the receipt is rejected, we remove unused credits and only charge for what you used.'
             : 'Messaging will reopen once we confirm the repayment. Any package included in this transfer will be added at the same time.'}
         </p>
         <div className="payment-success-steps">
           <span className="done"><Check size={13} /> Receipt uploaded</span>
-          <span className="active">Transfer in review</span>
+          <span className="active">{submitted.status==='approved'?'Transfer verified':submitted.status==='rejected'?'Reviewed · not approved':'Transfer in review'}</span>
         </div>
+        <div className="checkout-status-detail"><strong>{submitted.kind==='debt'?'Balance repayment':PACKAGE_META[submitted.kind as PackageKind]?.label}</strong><small>Receipt reference · {submitted.receiptId}</small><small>Your payment status is saved to your wallet. You do not need to upload the same receipt again.</small></div>
         <div className="payment-success-actions">
           {submitted.activated&&onContinue?<button type="button" className="solid" onClick={onContinue}>Back to conversation <ArrowRight size={16}/></button>:
           <Link className="solid" href={submitted.activated?(returnPath?.startsWith('/chat')?returnPath:'/chat'):'/wallet'}>
@@ -122,11 +130,12 @@ export default function PaymentCheckout({
           </Link>}
           {submitted.activated&&<Link className="outline" href="/wallet">View wallet <ArrowRight size={15} /></Link>}
         </div>
+        <button type="button" className="outline" onClick={()=>void refreshWallet()}>Refresh payment status</button>
       </section>
     );
   }
 
-  const nextTarget = returnPath || (isRepayment?'/wallet':`/packages?kind=${kind}&checkout=1`);
+  const nextTarget = returnPath || checkoutPath(kind)+(receiptId?'&receipt='+encodeURIComponent(receiptId):'');
 
   return (
     <section className="care-card payment-checkout" aria-label="Express package checkout">
@@ -175,26 +184,29 @@ export default function PaymentCheckout({
             Sign in to complete purchase <ArrowRight size={16} />
           </Link>
         </div>
-      ) : alreadyPending ? (
-        <p role="status">You already have a receipt in review. <Link href="/wallet">View payment status</Link></p>
+      ) : !wallet ? (
+        <div className="checkout-loading" role="status"><p>Loading your wallet and payment status…</p><button type="button" onClick={()=>void refreshWallet()}>Retry loading wallet</button></div>
+      ) : receiptId ? (
+        <p role="status">This receipt is not listed for this package in your wallet. <Link href="/wallet">View my payments</Link></p>
       ) : isRepayment && debt===0 ? (
         <p role="status">There is no outstanding balance to repay.</p>
       ) : (
         <form
           onSubmit={async e => {
             e.preventDefault();
-            if (busy) return;
+            if (busy||preparing) return;
             setNotice('');
             if (!screenshot) {
-              setNotice('Please attach a screenshot of your Telebirr or CBE transfer receipt.');
+              setNotice('Please attach your Telebirr or CBE receipt as an image or PDF.');
               return;
             }
-            if (screenshot.file.size > MAX_BYTES) {
-              setNotice('Choose a payment screenshot under 3 MB.');
+            if (needsTerms&&!agree) {
+              setNotice('Please read and accept the client terms below before submitting.');
               return;
             }
             setBusy(true);
             try {
+              if(needsTerms)await authenticatedFetch('/api/terms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accepted:true,audience:'client',version:TERMS_VERSION})});
               const form = new FormData();
               form.set('action', 'payment');
               form.set('kind', kind);
@@ -202,11 +214,12 @@ export default function PaymentCheckout({
               form.set('expectedDebt', String(debt));
               form.set('screenshot', screenshot.file);
               const result=await authenticatedFetch('/api/wallet', { method: 'POST', body: form });
-              setSubmittedResult({kind,activated:result.activated===true});
+              setSubmittedResult({kind,activated:result.activated===true,receiptId:result.receiptId,status:result.status||'pending'});
               await refreshWallet();
+              if(typeof result.receiptId==='string')onReceiptSaved?.(result.receiptId);
               onSuccess?.(result.activated===true);
             } catch (error) {
-              setNotice(error instanceof Error ? error.message : 'Please try again.');
+              setNotice(error instanceof TypeError?'The connection was interrupted. Your receipt is still selected. Check Wallet or try submitting it again.':error instanceof Error ? error.message : 'Please try again.');
             } finally {
               setBusy(false);
             }
@@ -217,6 +230,7 @@ export default function PaymentCheckout({
             <button
               type="button"
               className="checkout-method-card"
+              disabled={busy}
               aria-pressed={method === 'telebirr'}
               onClick={() => {
                 setMethod('telebirr');
@@ -238,6 +252,7 @@ export default function PaymentCheckout({
             <button
               type="button"
               className="checkout-method-card"
+              disabled={busy}
               aria-pressed={method === 'cbe'}
               onClick={() => {
                 setMethod('cbe');
@@ -281,7 +296,7 @@ export default function PaymentCheckout({
           </div>
 
           <div className="checkout-upload-block">
-            <span className="checkout-step">02 / UPLOAD PAYMENT SCREENSHOT</span>
+            <span className="checkout-step">02 / ATTACH PAYMENT RECEIPT</span>
             <label
               className={`checkout-dropzone ${dragActive ? 'dragging' : ''} ${screenshot ? 'has-file' : ''}`}
               onDragOver={e => {
@@ -292,21 +307,22 @@ export default function PaymentCheckout({
               onDrop={e => {
                 e.preventDefault();
                 setDragActive(false);
-                chooseFile(e.dataTransfer.files?.[0]);
+                if(!busy)void chooseFile(e.dataTransfer.files?.[0]);
               }}
             >
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
-                aria-label="Upload payment screenshot"
+                accept="image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"
+                aria-label="Upload payment receipt"
+                disabled={busy}
                 onChange={e => {
-                  chooseFile(e.target.files?.[0]);
+                  void chooseFile(e.target.files?.[0]);
                   e.target.value = '';
                 }}
               />
               {screenshot ? (
                 <div className="checkout-preview">
-                  <img src={screenshot.url} alt="Uploaded payment receipt preview" />
+                  {screenshot.file.type==='application/pdf'?<span className="checkout-file-pdf"><FileText size={44}/></span>:<img src={screenshot.url} alt="Uploaded payment receipt preview" />}
                   <div className="checkout-preview-meta">
                     <strong>{screenshot.file.name}</strong>
                     <small>{Math.max(1, Math.round(screenshot.file.size / 1024))} KB · Ready to submit</small>
@@ -318,8 +334,8 @@ export default function PaymentCheckout({
                   <span className="checkout-drop-icon">
                     <ImagePlus size={22} />
                   </span>
-                  <strong>Tap or drop your receipt screenshot</strong>
-                  <small>PNG, JPEG or WebP · Max 3 MB · Show recipient, amount & date</small>
+                  <strong>{preparing?'Preparing your receipt…':'Tap to attach your receipt'}</strong>
+                  <small>Photo or PDF · Large photos are resized for upload · Show recipient, amount & date</small>
                 </div>
               )}
             </label>
@@ -328,12 +344,16 @@ export default function PaymentCheckout({
               <button
                 type="button"
                 className="checkout-clear-file"
-                onClick={() => setScreenshot(null)}
+                disabled={busy}
+                onClick={() => {fileSelection.current++;setScreenshot(null);}}
               >
-                <Trash2 size={14} /> Remove screenshot
+                <Trash2 size={14} /> Remove receipt
               </button>
             )}
           </div>
+          {screenshot?.resized&&<p className="checkout-file-note">Photo resized for a smoother upload. Please check that the amount and transaction details are still readable in the preview.</p>}
+          {screenshot?.file.type==='application/pdf'&&<p className="checkout-file-note"><a href={screenshot.url} target="_blank" rel="noreferrer">Open selected PDF →</a></p>}
+          {needsTerms&&<div className="checkout-terms"><TermsConsent checked={agree} onChange={setAgree}/></div>}
 
           <p className="checkout-confirmation">
             By submitting you confirm you sent <strong>{totalFormatted}</strong> to {PAYEE}.
@@ -341,9 +361,10 @@ export default function PaymentCheckout({
             {' '}Your receipt is sent to the administrator in Telegram for review.
           </p>
 
-          <button className="solid" disabled={busy||!screenshot||!wallet}>
-            {busy ? 'Uploading receipt…' : debt>0 ? 'Submit repayment receipt' : 'Submit receipt and unlock credits'} <ArrowRight size={16} />
+          <button className="solid" disabled={busy||preparing||!screenshot||!wallet||!!needsTerms&&!agree}>
+            {busy ? 'Saving your receipt…' : preparing?'Preparing receipt…':debt>0 ? 'Submit repayment receipt' : 'Submit receipt and start chatting'} <ArrowRight size={16} />
           </button>
+          <small className="checkout-submit-note">Keep this page open until the receipt is saved. Your payment status will appear here and in Wallet.</small>
 
           <p className="care-caption checkout-security-note">
             <ShieldCheck size={14} />

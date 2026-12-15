@@ -20,7 +20,8 @@ export async function GET(request: Request) {
             if (error || !data?.proof_path) throw new Error('Receipt file unavailable.');
             const signed = await db.storage.from(reference ? SUPPORT_RECEIPT_BUCKET : PROOF_BUCKET).createSignedUrl(data.proof_path, 300);
             if (signed.error) throw signed.error;
-            return Response.json({ url: signed.data.signedUrl, mimeType: 'mime_type' in data ? data.mime_type : null }, { headers: { 'Cache-Control': 'no-store' } });
+            const metadata=payment?await db.storage.from(PROOF_BUCKET).info(data.proof_path):null;
+            return Response.json({ url: signed.data.signedUrl, mimeType: 'mime_type' in data ? data.mime_type : metadata?.data?.contentType||null }, { headers: { 'Cache-Control': 'no-store' } });
         }
         const [inbox, payments, accounts] = await Promise.all([
             db.from('telegram_support_receipts').select('reference,telegram_id,package_kind,review_note,status,created_at,payment_id,mime_type').order('created_at', { ascending: false }).limit(200),

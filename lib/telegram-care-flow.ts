@@ -214,7 +214,7 @@ export async function handleCareFlow(ctx: CareContext, text: string, callback?: 
     }
     if (command === 'pack' && ['text', 'voice', 'combined', 'comprehensive'].includes(value)) {
         flow = { ...newFlow('purchase'), kind: value as PackageKind };
-        await send(`**${PACKAGE_LABELS[flow.kind!]}**\n${packageLines(ctx.language, flow.kind)}\n\n${t('Checkout shows Telebirr and CBE instructions. Use this same Telegram account so credits go to your wallet. If you already paid, choose the method below and send your receipt here.', 'Checkout የቴሌብርና CBE መመሪያዎችን ያሳያል። ክሬዲቶች ወደ መለያዎ እንዲገቡ በዚሁ ቴሌግራም ይግቡ። አስቀድመው ከከፈሉ ዘዴውን ይምረጡና ደረሰኝዎን ይላኩ።')}`, [[{ text: t('Open checkout', 'Checkout ይክፈቱ'), path: `/packages?kind=${flow.kind}&checkout=1` }], [{ text: t('Paid with Telebirr', 'በቴሌብር ከፍያለሁ'), value: 'method:telebirr' }, { text: t('Paid with CBE', 'በCBE ከፍያለሁ'), value: 'method:cbe' }]]);
+        await send(`**${PACKAGE_LABELS[flow.kind!]}**\n${packageLines(ctx.language, flow.kind)}\n\n${t('Checkout shows Telebirr and CBE instructions. Use this same Telegram account so credits go to your wallet. If you already paid, choose the method below and send your receipt here.', 'Checkout የቴሌብርና CBE መመሪያዎችን ያሳያል። ክሬዲቶች ወደ መለያዎ እንዲገቡ በዚሁ ቴሌግራም ይግቡ። አስቀድመው ከከፈሉ ዘዴውን ይምረጡና ደረሰኝዎን ይላኩ።')}`, [[{ text: t('Open checkout', 'Checkout ይክፈቱ'), path: `/packages/checkout?kind=${flow.kind}` }], [{ text: t('Paid with Telebirr', 'በቴሌብር ከፍያለሁ'), value: 'method:telebirr' }, { text: t('Paid with CBE', 'በCBE ከፍያለሁ'), value: 'method:cbe' }]]);
         return { flow, handled: true };
     }
     if (command === 'method' && flow?.step === 'purchase' && ['telebirr', 'cbe'].includes(value)) {

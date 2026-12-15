@@ -1,90 +1,37 @@
 'use client';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams,useRouter } from 'next/navigation';
 import {
-  ArrowDown,
   ArrowRight,
-  AudioLines,
-  Check,
-  MessageCircle,
-  Mic,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { Page } from '@/components/Shell';
 import { usePlatform } from '@/components/Platform';
-import PaymentCheckout from '@/components/PaymentCheckout';
+import {packageOptions as packages,isCheckoutKind,checkoutPath} from '@/lib/packages';
+import './checkout/checkout.css';
 import PackageArtwork from '@/components/PackageArtwork';
 import { PACKAGE_PRINCIPAL, moneyCents, serviceFee } from '@/lib/payment-policy';
 
-type PackageKind = 'text' | 'voice' | 'comprehensive' | 'combined';
-
-const packages = [
-  {
-    kind: 'comprehensive',
-    title: 'Comprehensive Care.',
-    detail: '250 texts + 15 voice min',
-    rate: 'Best balance of text & voice',
-    note: 'Deep reflective texting with voice notes whenever speaking feels right.',
-    icon: Sparkles,
-    recommended: true,
-  },
-  {
-    kind: 'combined',
-    title: 'A little of both.',
-    detail: '100 texts + 60 voice min',
-    rate: '3 ETB/text · 12 ETB/voice min',
-    note: 'Full flexibility between written thoughts and longer voice conversations.',
-    icon: AudioLines,
-    recommended: false,
-  },
-  {
-    kind: 'text',
-    title: 'Write it out.',
-    detail: '100 text messages',
-    rate: '3.00 ETB / message',
-    note: 'Quiet space to put your thoughts into words at your own rhythm.',
-    icon: MessageCircle,
-    recommended: false,
-  },
-  {
-    kind: 'voice',
-    title: 'Say it your way.',
-    detail: '60 voice minutes',
-    rate: '12.00 ETB / minute',
-    note: 'Send private voice notes billed strictly by the recorded second.',
-    icon: Mic,
-    recommended: false,
-  },
-] as const;
-
-function isPackageKind(value: string | null): value is PackageKind {
-  return value === 'text' || value === 'voice' || value === 'comprehensive' || value === 'combined';
-}
-
 function PackagesInner() {
   const searchParams = useSearchParams();
+  const router=useRouter();
   const initialKindParam = searchParams.get('kind');
-  const initialKind: PackageKind = isPackageKind(initialKindParam) ? initialKindParam : 'comprehensive';
-  const [selected, setSelected] = useState<PackageKind>(initialKind);
   const { balance } = usePlatform();
   const credits = balance(0);
 
   useEffect(() => {
     if (searchParams.get('checkout') === '1') {
-      const target = document.getElementById('express-checkout');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      router.replace(checkoutPath(isCheckoutKind(initialKindParam)?initialKindParam:'comprehensive'));
     }
-  }, [searchParams]);
+  }, [searchParams,router,initialKindParam]);
 
-  const selectedPkg = packages.find(p => p.kind === selected) || packages[0];
-  const selectedTotal = PACKAGE_PRINCIPAL[selected] + serviceFee(PACKAGE_PRINCIPAL[selected]);
 
   return (
     <Page wide>
-      <div className="care-page care-modern packages-modern packages-wide">
+      <div className="care-page care-modern packages-modern packages-wide packages-index">
         <div className="care-brand-emblem"><Image src="/addis-mark.png" alt="Addis Psychology" width={100} height={100} priority unoptimized/><span>A LITTLE ROOM TO GROW</span></div>
         <header className="care-page-heading packages-hero-heading">
           <div>
@@ -110,14 +57,11 @@ function PackagesInner() {
             <div className="package-options" role="group" aria-label="Choose a messaging package">
               {packages.map(({ kind, title, detail, rate, note, recommended }) => {
                 const total = PACKAGE_PRINCIPAL[kind] + serviceFee(PACKAGE_PRINCIPAL[kind]);
-                const active = selected === kind;
                 return (
-                  <button
+                  <Link
                     key={kind}
-                    type="button"
-                    aria-pressed={active}
+                    href={checkoutPath(kind)}
                     className={`package-option ${recommended ? 'package-recommended' : ''}`}
-                    onClick={() => { setSelected(kind); requestAnimationFrame(()=>{ const checkout=document.getElementById('express-checkout'); checkout?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}); checkout?.focus({preventScroll:true}); }); }}
                   >
                     {recommended && (
                       <span className="package-recommended-badge">★ Recommended</span>
@@ -131,29 +75,17 @@ function PackagesInner() {
                       <small>{note}</small>
                     </span>
                     <span className="package-selection" aria-hidden="true">
-                      {active && <Check size={15} />}
+                      <ArrowRight size={15} />
                     </span>
                     <span className="package-price">
                       <b>{moneyCents(total)}</b>
                       <small>{rate} · 5% fee included</small>
                     </span>
-                  </button>
+                  </Link>
                 );
               })}
             </div>
 
-            <button
-              type="button"
-              className="solid package-continue packages-mobile-jump"
-              onClick={() => {
-                document.getElementById('express-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }}
-            >
-              <span>
-                Pay for {selectedPkg.title.replace('.', '')} · {moneyCents(selectedTotal)}
-              </span>
-              <ArrowDown size={18} />
-            </button>
 
             <div className="packages-trust-row">
               <span><Sparkles size={15} /> Start chatting while we verify your receipt</span>
@@ -182,9 +114,6 @@ function PackagesInner() {
             </p>
           </div>
 
-          <div id="express-checkout" className="packages-checkout-col" tabIndex={-1} aria-label="Package checkout">
-            <PaymentCheckout kind={selected} />
-          </div>
         </div>
       </div>
     </Page>

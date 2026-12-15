@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -13,9 +14,9 @@ import {
   Sparkles,
   Wallet,
 } from 'lucide-react';
-import { Modal, Page } from '@/components/Shell';
+import { Page } from '@/components/Shell';
 import { usePlatform } from '@/components/Platform';
-import PaymentCheckout from '@/components/PaymentCheckout';
+import {checkoutPath} from '@/lib/packages';
 import { authenticatedFetch } from '@/lib/supabase';
 import { PACKAGE_PRINCIPAL, moneyCents, refundableCents, serviceFee } from '@/lib/payment-policy';
 
@@ -35,6 +36,7 @@ const QUICK_PACKAGES: {
 ];
 
 export default function WalletPage() {
+  const router=useRouter();
   const { userId, wallet, refreshWallet, balance } = usePlatform();
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,6 @@ export default function WalletPage() {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('telebirr');
   const [destination, setDestination] = useState('');
-  const [quickBuyKind, setQuickBuyKind] = useState<PackageKind | 'debt' | null>(null);
 
   const credits = balance(0);
   const legacyFunds = wallet?.wallets[0]?.available_cents || 0;
@@ -87,7 +88,7 @@ export default function WalletPage() {
               <strong>{moneyCents(-debt)}</strong>
               <p>This is the value of messages used from a receipt we could not verify. You can repay just that amount, or include it with a new package. Messaging reopens when we confirm payment.</p>
               <div className="earnings-actions">
-               <button className="solid" type="button" onClick={()=>setQuickBuyKind('debt')}>Repay {moneyCents(debt)}</button>
+               <button className="solid" type="button" onClick={()=>router.push(checkoutPath('debt'))}>Repay {moneyCents(debt)}</button>
                <Link href="/packages">Repay and add a package →</Link>
               </div>
             </section>}
@@ -126,7 +127,7 @@ export default function WalletPage() {
                 <button
                   type="button"
                   className="solid"
-                  onClick={() => setQuickBuyKind('comprehensive')}
+                  onClick={() => router.push(checkoutPath('comprehensive'))}
                 >
                   <Plus size={16} /> Quick top up
                 </button>
@@ -155,7 +156,7 @@ export default function WalletPage() {
                       key={kind}
                       type="button"
                       className={`wallet-quick-tile ${recommended ? 'recommended' : ''}`}
-                      onClick={() => setQuickBuyKind(kind)}
+                      onClick={() => router.push(checkoutPath(kind))}
                     >
                       {recommended && <span className="wallet-quick-tag">★ Best value</span>}
                       <span className="wallet-quick-icon">
@@ -212,7 +213,7 @@ export default function WalletPage() {
                   <ReceiptText size={30} />
                   <h3>A fresh start.</h3>
                   <p>Your package purchases and credit returns will appear neatly here.</p>
-                  <button type="button" className="solid" onClick={() => setQuickBuyKind('comprehensive')}>
+                  <button type="button" className="solid" onClick={() => router.push(checkoutPath('comprehensive'))}>
                     Buy your first package <ArrowRight size={15} />
                   </button>
                 </div>
@@ -398,29 +399,6 @@ export default function WalletPage() {
         </div>
       </div>
 
-      {quickBuyKind && (
-        <Modal
-          title={quickBuyKind==='debt'?'Repay chat balance':'Quick package purchase'}
-          close={() => setQuickBuyKind(null)}
-        >
-          <div className="care-modern wallet-modal-checkout">
-            {quickBuyKind!=='debt'&&<div className="wallet-modal-switcher" role="tablist" aria-label="Switch package">
-              {QUICK_PACKAGES.map(({ kind, name }) => (
-                <button
-                  key={kind}
-                  type="button"
-                  role="tab"
-                  aria-selected={quickBuyKind === kind}
-                  onClick={() => setQuickBuyKind(kind)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>}
-            <PaymentCheckout kind={quickBuyKind} returnPath="/wallet" />
-          </div>
-        </Modal>
-      )}
     </Page>
   );
 }
