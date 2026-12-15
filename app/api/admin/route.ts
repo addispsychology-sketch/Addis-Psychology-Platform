@@ -2,6 +2,7 @@ import {after} from 'next/server';
 import {deliverNotifications} from '@/lib/notifications';
 import { authorizeAdmin } from '@/lib/admin-auth';
 import { apiError } from '@/lib/server-services';
+import { adminClients } from '@/lib/admin-clients';
 export async function GET(request: Request) {
  try {
   const {db}=await authorizeAdmin(request);
@@ -15,8 +16,8 @@ export async function GET(request: Request) {
     db.from('appointment_requests').select('*').eq('status','pending').limit(200),
     db.from('account_status').select('*').limit(500),
     db.from('appointments').select('*').order('starts_at',{ascending:false}).limit(500),
-    db.from('telegram_accounts').select('user_id,telegram_id').limit(500),
-    db.from('telegram_support_receipts').select('reference',{count:'exact',head:true}).eq('status','pending').is('payment_id',null)
+    db.from('telegram_accounts').select('user_id,telegram_id,verified_phone').limit(500),
+    db.from('telegram_support_receipts').select('reference,telegram_id',{count:'exact'}).eq('status','pending').is('payment_id',null).order('created_at',{ascending:false}).limit(500)
   ]);
   if([users,practices,applications,payments,refunds,requests,statuses,appointments,telegramAccounts,unmatchedReceipts].some(x=>x.error)) throw new Error('Administration data unavailable.');
   const appMap = new Map((applications.data || []).map(a => [a.user_id, a]));
@@ -26,8 +27,11 @@ export async function GET(request: Request) {
     application: appMap.has(p.user_id) ? {...appMap.get(p.user_id),telegram_id:telegramMap.get(p.user_id)} : null
   }));
   const clientPayments=(payments.data||[]).map(p=>({...p,source_telegram_id:p.source_telegram_id||telegramMap.get(p.user_id)||null}));
-  const clientAppointments=(appointments.data||[]).map(a=>({...a,client_name:a.source_telegram_id?`${a.client_name} · Telegram ${a.source_telegram_id}`:a.client_name}));
-  return Response.json({users:users.data.users.map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata.full_name==='string'?u.user_metadata.full_name:'Member'})),practices:mergedPractices,payments:clientPayments,receiptCount:(unmatchedReceipts.count||0)+clientPayments.filter(p=>p.status==='pending').length,refunds:refunds.data,requests:requests.data,statuses:statuses.data,appointments:clientAppointments,page},{headers:{'Cache-Control':'no-store'}});
+  const clients=adminClients(users.data.users,telegramAccounts.data||[],appointments.data||[]).map(client=>{
+   const receipts=(unmatchedReceipts.data||[]).filter(receipt=>String(receipt.telegram_id)===String(client.telegram_id));
+   return {...client,unmatched_receipts:receipts.length,receipt_reference:receipts[0]?.reference};
+  });
+  return Response.json({users:clients,practices:mergedPractices,payments:clientPayments,receiptCount:(unmatchedReceipts.count||0)+clientPayments.filter(p=>p.status==='pending').length,refunds:refunds.data,requests:requests.data,statuses:statuses.data,appointments:appointments.data,page},{headers:{'Cache-Control':'no-store'}});
  }catch(error){return apiError(error)}
 }
 export async function POST(request: Request) {

@@ -5,6 +5,43 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
+test('admin clients use verified Telegram identity and match bookings and purchases by account ID',async()=>{
+ const source=stripTypeScriptTypes(readFileSync(new URL('../lib/admin-clients.ts',import.meta.url),'utf8'));
+ const {adminClients,clientPurchases,paymentMatchesClient}=await import('data:text/javascript,'+encodeURIComponent(source));
+ const users=[
+  {id:'tg-client',email:'telegram.123@telegram.addis.invalid',user_metadata:{full_name:'Telegram member',telegram_id:999}},
+  {id:'email-client',email:'client@example.com',user_metadata:{full_name:'Alem',telegram_id:123}},
+  {id:'no-activity',email:'telegram.456@telegram.addis.invalid',user_metadata:{full_name:'Selam'}},
+ ];
+ const accounts=[{user_id:'tg-client',telegram_id:123,verified_phone:'+251900000001'},{user_id:'no-activity',telegram_id:456}];
+ const bookings=[
+  {client_id:'tg-client',client_name:'Alem',phone:'+251900000002',starts_at:'2026-12-10T10:00:00Z'},
+  {client_id:'tg-client',client_name:'Alem New',phone:'+251900000003',starts_at:'2026-12-15T10:00:00Z'},
+  {client_id:'email-client',client_name:'Alem',starts_at:'2026-12-15T10:00:00Z'}
+ ];
+ const clients=adminClients(users,accounts,bookings);
+ assert.equal(clients.length,3,'booking names must not become extra phantom client accounts');
+ assert.equal(clients[0].telegram_id,123,'editable metadata must not replace the verified Telegram ID');
+ assert.equal(clients[0].email,undefined,'internal Telegram login email must not be shown as contact information');
+ assert.equal(clients[0].name,'Alem New');assert.equal(clients[0].phone,'+251900000001');assert.equal(clients[0].booking_count,2);
+ assert.equal(clients[1].telegram_id,null);assert.equal(clients[1].booking_count,1);
+ assert.equal(clients[2].booking_count,0);assert.equal(clients[2].name,'Selam');
+ const payments=[
+  {user_id:'tg-client',kind:'text',status:'approved',principal_cents:30000,fee_cents:1500,source_telegram_id:123,reference:'UPLOAD-ONE'},
+  {user_id:'tg-client',kind:'voice',status:'pending',principal_cents:72000,fee_cents:3600},
+  {user_id:'tg-client',kind:'combined',status:'rejected',principal_cents:102000},
+  {user_id:'tg-client',kind:'debt',status:'approved',principal_cents:300},
+  {user_id:'email-client',kind:'text',status:'approved',principal_cents:30000,source_telegram_id:123},
+ ];
+ assert.deepEqual(clientPurchases(payments,'tg-client'),{total:4,approved:1,pending:1,verifiedCents:31800});
+ assert.equal(paymentMatchesClient(payments[0],clients,' 123 '),true);
+ assert.equal(paymentMatchesClient(payments[0],clients,'alem new'),true);
+ assert.equal(paymentMatchesClient(payments[1],clients,'+251900000001'),true);
+ assert.equal(paymentMatchesClient(payments[0],clients,'456'),false);
+ assert.equal(paymentMatchesClient(payments[0],clients,'UPLOAD-ONE'),true);
+});
+
+
 test('admin receipt inbox joins both upload paths, opens private previews, and protects payment linking',async()=>{
  const source=readFileSync(new URL('../app/api/admin/telegram-receipts/route.ts',import.meta.url),'utf8')
   .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
@@ -255,7 +292,7 @@ test('Telegram cards keep photos, captions and choices together and booking only
  const commerce=await load('commerce','discountedPrice');
  const payments=await load('payment-policy','TERMS_VERSION,moneyCents',{TEXT_RATE:3,VOICE_MINUTE_RATE:12});
  const profile={id:12,user_id:'therapist',profile:{name:'Test therapist',gender:'Male',title:'Psychologist',specialties:['Stress'],languages:['English'],bio:'Test bio',priceOnline:600,priceInPerson:800},settings:{presence:'available',photo:'https://test.supabase.co/storage/v1/object/public/profile-photos/test.png',days:[0,1,2,3,4,5,6],start:'09:00',end:'12:00'},last_seen_at:new Date().toISOString()};
- const sent=[],saved=[],accepted=[];let accountCreated=false;
+ const sent=[],saved=[],accepted=[],createdIdentities=[];let accountCreated=false;
  const db={from(table){
    let operation='read',row,filters={};
    const q={select:()=>q,eq:(key,value)=>{filters[key]=value;return q;},neq:()=>q,gte:()=>q,lt:()=>q,order:()=>q,limit:()=>q,
@@ -270,7 +307,7 @@ test('Telegram cards keep photos, captions and choices together and booking only
   after:()=>{},deliverNotifications:async()=>{},localize:(_lang,en)=>en,packageLines:(_lang,kind)=>kind+' · test package',
   PACKAGE_LABELS:{text:'Write it out',voice:'Say it your way',combined:'A little of both',comprehensive:'Comprehensive Care'},
   siteUrl:path=>'https://example.com'+path,miniLink:path=>'https://t.me/test_bot?startapp='+Buffer.from(path).toString('base64url'),supportHtml:text=>text,
-  telegram:async(method,payload)=>{sent.push({method,...payload});},telegramSession:async identity=>{assert.equal(identity.id,123);accountCreated=true;},
+  telegram:async(method,payload)=>{sent.push({method,...payload});},telegramSession:async identity=>{assert.equal(identity.id,123);createdIdentities.push(identity);accountCreated=true;},
  });
  const previous=process.env.NEXT_PUBLIC_SUPABASE_URL;process.env.NEXT_PUBLIC_SUPABASE_URL='https://test.supabase.co';
  let ctx={db,connection:'inbox',peer:123,language:'en',flow:null};
@@ -297,11 +334,14 @@ test('Telegram cards keep photos, captions and choices together and booking only
   assert.equal(saved[0].source_telegram_id,123);assert.equal(saved[0].client_id,'client');
   assert.equal(saved[0].phone,'+251912345678');assert.equal(saved[0].price,600);assert.equal(accepted.length,1);
   assert.match(sent.at(-1).text,/team has been notified/);
+  accountCreated=false;ctx.clientName='Selam Package';
   ctx.flow=await core.showPackageCards({...ctx,flow:null},'voice');
   assert.equal(sent.at(-1).method,'sendPhoto');assert.match(sent.at(-1).photo,/telegram-packages\.png$/);
   await run('pack:voice');assert.ok(sent.at(-1).reply_markup.inline_keyboard.flat().find(b=>b.url?.includes('startapp=')));
   await run('method:cbe');assert.equal(ctx.flow.method,'cbe');
+  assert.equal(createdIdentities.length,1,'choosing a package must not create an account before consent');
   await run('accept:purchase');assert.equal(accepted.length,2);assert.match(sent.at(-1).text,/provisional credits/);
+  assert.deepEqual(createdIdentities.at(-1),{id:123,name:'Selam Package'});
  }finally{if(previous===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=previous;}
 });
 

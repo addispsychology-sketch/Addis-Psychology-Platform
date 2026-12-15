@@ -22,7 +22,7 @@ export type BusinessMessage = {
   business_connection_id?: string;
   message_id: number;
   date: number;
-  chat: { id: number; type: string; username?: string };
+  chat: { id: number; type: string; username?: string; first_name?: string; last_name?: string };
   from?: { id: number; is_bot?: boolean };
   sender_business_bot?: { id: number };
   text?: string;
@@ -148,7 +148,8 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const text=(message.text||message.caption||'').trim();
   const t=(en:string,am:string)=>localize(lang,en,am);
   const button=(path:string,en:string,am:string)=>supportButton(lang,path,en,am);
-  const care:CareContext={db,connection:message.business_connection_id!,peer:message.chat.id,language:lang,flow:state.flow||null};
+  const clientName=[message.chat.first_name,message.chat.last_name].filter(Boolean).join(' ').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,100);
+  const care:CareContext={db,connection:message.business_connection_id!,peer:message.chat.id,clientName,language:lang,flow:state.flow||null};
   const optedIn=/^\/?(?:ai|resume(?:[_ -]ai)?)[.! ]*$/i.test(text);
   const greeting=/^(?:hi|hey|hello|selam|ሰላም)[\s,!.?]*$/iu.test(text);
   const say=async(reply:string,buttons:SupportButton[]=[],polish=true)=>{

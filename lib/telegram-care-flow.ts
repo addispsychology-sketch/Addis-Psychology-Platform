@@ -30,6 +30,7 @@ export type CareContext = {
     db: SupabaseClient;
     connection: string;
     peer: number;
+    clientName?: string;
     language: SupportLanguage;
     flow: CareFlow | null;
 };
@@ -222,7 +223,7 @@ export async function handleCareFlow(ctx: CareContext, text: string, callback?: 
         return { flow, handled: true };
     }
     if (command === 'accept' && value === 'purchase' && flow?.step === 'purchase' && flow.method) {
-        const linked = await account(ctx, 'Telegram member', true);
+        const linked = await account(ctx, ctx.clientName || 'Telegram client', true);
         if (!linked) {
             await send(t('This account can’t continue right now. Reply PERSON so our team can help.', 'ይህ መለያ አሁን መቀጠል አይችልም። ለእርዳታ ሰው ብለው ይጠይቁ።'));
             return {flow:null,handled:true};

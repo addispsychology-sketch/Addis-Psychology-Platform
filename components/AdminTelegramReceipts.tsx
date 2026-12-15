@@ -9,8 +9,8 @@ type Receipt = {id:string;reference:string|null;telegram_id:number|null;user_id:
 type Request = (init?:RequestInit,secret?:string,path?:string)=>Promise<Response>;
 const labels:Record<string,string>={text:'Text · 100 messages',voice:'Voice · 60 minutes',combined:'Combined · 100 texts + 60 voice minutes',comprehensive:'Comprehensive · 250 texts + 15 voice minutes'};
 const statusOf=(receipt:Receipt)=>receipt.payment?.status || (receipt.status==='reviewed'?'archived':'unmatched');
-export default function AdminTelegramReceipts({adminRequest,onPendingChange,onPaymentChange}:{adminRequest:Request;onPendingChange?:(count:number)=>void;onPaymentChange?:()=>void}) {
-    const [receipts,setReceipts]=useState<Receipt[]>([]),[selected,setSelected]=useState(''),[filter,setFilter]=useState('pending'),[query,setQuery]=useState('');
+export default function AdminTelegramReceipts({adminRequest,onPendingChange,onPaymentChange,focusReference}:{adminRequest:Request;onPendingChange?:(count:number)=>void;onPaymentChange?:()=>void;focusReference?:string}) {
+    const [receipts,setReceipts]=useState<Receipt[]>([]),[selected,setSelected]=useState(focusReference||''),[filter,setFilter]=useState('pending'),[query,setQuery]=useState('');
     const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
     const [proof,setProof]=useState<{id:string;url:string;mime:string|null}|null>(null),[proofError,setProofError]=useState(''),[previewVersion,setPreviewVersion]=useState(0);
     const [kind,setKind]=useState(''),[method,setMethod]=useState(''),[bankReference,setBankReference]=useState(''),[verified,setVerified]=useState(false);

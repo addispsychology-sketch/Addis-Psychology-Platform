@@ -15,14 +15,12 @@ import AdminBroadcast from '@/components/AdminBroadcast';
 import {AdminAssessments} from '@/components/AssessmentManagement';
 import AdminFinance from '@/components/AdminFinance';
 import AdminTelegramReceipts from '@/components/AdminTelegramReceipts';
+import { clientPurchases, paymentMatchesClient, type AdminClient } from '@/lib/admin-clients';
 
 type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'receipts' | 'finance' | 'broadcast' | 'settings' | 'assessments';
 
-interface AdminUser {
-  id: string;
-  email?: string;
-  name: string;
-}
+type AdminUser = AdminClient;
+type AdminBooking = Appointment & {clientID:string;telegramID?:number|string};
 
 interface LivePractice {
   id: number;
@@ -81,7 +79,8 @@ export default function AdminPortal() {
   const [authError, setAuthError] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
   const [receiptCount,setReceiptCount]=useState(0);
-  useEffect(()=>{const requested=new URLSearchParams(window.location.search).get('tab');if(requested==='receipts'||requested==='packages'||requested==='bookings')setTab(requested);},[]);
+  const [receiptFocus,setReceiptFocus]=useState('');
+  useEffect(()=>{const requested=new URLSearchParams(window.location.search).get('tab');if(requested==='receipts'||requested==='packages'||requested==='bookings'||requested==='clients')setTab(requested);},[]);
 
   // Live admin data from /api/admin
   const [liveUsers, setLiveUsers] = useState<AdminUser[]>([]);
@@ -89,6 +88,7 @@ export default function AdminPortal() {
   const [livePayments, setLivePayments] = useState<LivePayment[]>([]);
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentClient,setPaymentClient]=useState('');
   const [receiptUrl, setReceiptUrl] = useState('');
   const [verifiedPayments, setVerifiedPayments] = useState<Record<string, boolean>>({});
   const [bankReferences,setBankReferences]=useState<Record<string,string>>({});
@@ -100,14 +100,14 @@ export default function AdminPortal() {
 
   // Default passphrase for demonstration. Set NEXT_PUBLIC_ADMIN_PASSPHRASE env var in production.
   const [auth, setAuth] = useState(false);
-  const [bookings, setBookings] = useState<Appointment[]>([]);
+  const [bookings, setBookings] = useState<AdminBooking[]>([]);
   const adminRequest=useCallback(async (init: RequestInit = {}, secret = passphrase, path = '/api/admin') => {
     const token = (await getSupabase()?.auth.getSession())?.data.session?.access_token;
     return fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(secret ? { 'x-admin-passphrase': secret } : {}), ...init.headers } });
   },[passphrase]);
-  const reloadPayments=useCallback(()=>{void adminRequest().then(async response=>{if(response.ok){const data=await response.json();setLivePayments(data.payments||[]);setReceiptCount(data.receiptCount||0);}}).catch(()=>{});},[adminRequest]);
+  const reloadPayments=useCallback(()=>{void adminRequest().then(async response=>{if(response.ok){const data=await response.json();setLivePayments(data.payments||[]);setLiveUsers(data.users||[]);setReceiptCount(data.receiptCount||0);}}).catch(()=>{});},[adminRequest]);
   function readBookings(rows: Record<string, unknown>[]) {
-    return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:Number(a.duration_minutes||60), status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as Appointment; });
+    return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), clientID:String(a.client_id),telegramID:a.source_telegram_id,therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:Number(a.duration_minutes||60), status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as AdminBooking; });
   }
   async function signInAdmin(secret = '') {
     setAuthError('');
@@ -341,7 +341,7 @@ export default function AdminPortal() {
     .filter(a => {
       if (!bookingSearch.trim()) return true;
       const term = bookingSearch.toLowerCase();
-      const clientMatch = a.client.toLowerCase().includes(term);
+      const clientMatch = [a.client,a.clientID,a.telegramID,a.phone].some(value=>String(value||'').toLowerCase().includes(term));
       const therapistName = people.find(p => p.id === a.therapist)?.name.toLowerCase() || '';
       return clientMatch || therapistName.includes(term);
     })
@@ -720,7 +720,7 @@ export default function AdminPortal() {
               <div style={{ margin: '20px 0 10px', maxWidth: '420px' }}>
                 <input
                   type="search"
-                  placeholder={t('Search client by name or ID…', 'በስም ወይም በመለያ ቁጥር ፈልግ…')}
+                  placeholder={t('Search name, Telegram ID, phone or email…', 'ስም፣ የቴሌግራም መለያ፣ ስልክ ወይም ኢሜይል ይፈልጉ…')}
                   value={clientSearch}
                   onChange={e => setClientSearch(e.target.value)}
                 />
@@ -728,39 +728,8 @@ export default function AdminPortal() {
 
               <div className="admin-section" style={{ marginTop: '20px' }}>
                 {(() => {
-                  // Merge live users from Supabase Auth + local appointment clients
-                  const localClientIds = Array.from(
-                    new Set(bookings.map(a => a.client).filter(c => c && c !== 'demo-client'))
-                  );
-
-                  type DisplayClient = { id: string; name: string; email?: string; bookingCount: number };
-                  const map = new Map<string, DisplayClient>();
-
-                  // Add live users from auth
-                  liveUsers.forEach(u => {
-                    const count = bookings.filter(a => a.client === u.id).length;
-                    map.set(u.id, { id: u.id, name: u.name, email: u.email, bookingCount: count });
-                  });
-
-                  // Add local clients with bookings if not already present
-                  localClientIds.forEach(id => {
-                    if (!map.has(id)) {
-                      const count = bookings.filter(a => a.client === id).length;
-                      map.set(id, { id, name: id.slice(0, 16) + '…', bookingCount: count });
-                    }
-                  });
-
-                  // If still empty (e.g. fresh installation), show sample demo client
-                  if (map.size === 0) {
-                    map.set('client-sample-1', { id: 'client-sample-1', name: 'Almaz Tadesse', email: 'almaz.client@example.et', bookingCount: 2 });
-                    map.set('client-sample-2', { id: 'client-sample-2', name: 'Yared Bekele', email: 'yared.b@example.et', bookingCount: 1 });
-                  }
-
-                  const clientsList = Array.from(map.values()).filter(c =>
-                    c.name.toLowerCase().includes(clientSearch.toLowerCase()) ||
-                    (c.email || '').toLowerCase().includes(clientSearch.toLowerCase()) ||
-                    c.id.toLowerCase().includes(clientSearch.toLowerCase())
-                  );
+                  const clientsList = liveUsers.filter(client =>
+                    [client.name,client.email,client.phone,client.telegram_id,client.id].some(value=>String(value||'').toLowerCase().includes(clientSearch.trim().toLowerCase())));
 
                   return clientsList.length === 0 ? (
                     <div className="empty-state">
@@ -771,8 +740,10 @@ export default function AdminPortal() {
                       <thead>
                         <tr>
                           <th>{t('Client', 'ደንበኛ')}</th>
-                          <th>{t('Email / Identifier', 'ኢሜይል / መለያ')}</th>
+                          <th>{t('Telegram ID', 'የቴሌግራም መለያ')}</th>
+                          <th>{t('Contact', 'ማግኛ')}</th>
                           <th>{t('Bookings', 'ቀጠሮዎች')}</th>
+                          <th>{t('Packages & payments', 'ጥቅሎችና ክፍያዎች')}</th>
                           <th>{t('Actions', 'ድርጊቶች')}</th>
                         </tr>
                       </thead>
@@ -780,16 +751,32 @@ export default function AdminPortal() {
                         {clientsList.map(c => (
                           <tr key={c.id}>
                             <td data-label={t('Client', 'ደንበኛ')}>
+                              <div className="admin-client-identity">
                               <strong>{c.name}</strong>
+                              <small style={{display:'block',overflowWrap:'anywhere'}}>Addis ID · {c.id}</small>
+                              </div>
                             </td>
-                            <td data-label={t('Email / Identifier', 'ኢሜይል')}>
+                            <td data-label={t('Telegram ID', 'የቴሌግራም መለያ')}>
+                              {c.telegram_id?<span className="admin-telegram-identity">Telegram <strong>{c.telegram_id}</strong></span>:<span className="muted">{t('Not linked','አልተገናኘም')}</span>}
+                            </td>
+                            <td data-label={t('Contact', 'ማግኛ')}>
+                              <div className="admin-client-contact">
                               <span style={{ fontFamily: 'Space Mono, monospace', fontSize: '12px' }}>
-                                {c.email || c.id}
+                                {c.email || (c.telegram_id?t('Telegram account','የቴሌግራም መለያ'):t('No email supplied','ኢሜይል አልተሰጠም'))}
                               </span>
+                              {c.phone&&<span style={{display:'block'}}>{c.phone}</span>}
+                              </div>
                             </td>
                             <td data-label={t('Bookings', 'ቀጠሮዎች')}>
-                              <span className="admin-badge grey">{c.bookingCount}</span>
+                              <div className="admin-client-bookings">
+                              <span className="admin-badge grey">{c.booking_count}</span>
+                              {c.booking_count>0&&<button className="admin-client-link" type="button" onClick={()=>{setBookingSearch(c.id);setBookingFilter('all');setTab('bookings');}}>{t('View bookings →','ቀጠሮዎች →')}</button>}
+                              </div>
                             </td>
+                            <td data-label={t('Packages & payments','ጥቅሎችና ክፍያዎች')}>{(()=>{
+                              const purchases=clientPurchases(livePayments,c.id);
+                              return <div className="admin-client-purchases"><strong>{purchases.approved} {t('approved packages','የጸደቁ ጥቅሎች')}</strong>{purchases.pending>0&&<span className="admin-badge amber">{purchases.pending} {t('under review','በምርመራ ላይ')}</span>}{purchases.verifiedCents>0&&<small>{money(purchases.verifiedCents/100)} {t('verified transfers','የተረጋገጡ ክፍያዎች')}</small>}<button className="admin-client-link" type="button" disabled={!purchases.total} onClick={()=>{setPaymentClient(c.id);setPaymentSearch('');setPaymentFilter('all');setTab('packages');}}>{t('View purchases →','ግዢዎች →')}</button>{!!c.unmatched_receipts&&<button className="admin-client-link" type="button" onClick={()=>{setReceiptFocus(c.receipt_reference||'');setTab('receipts');}}>{c.unmatched_receipts} {t('Telegram receipt to match →','የሚመደብ የቴሌግራም ደረሰኝ →')}</button>}</div>;
+                            })()}</td>
                             <td data-label={t('Actions', 'ድርጊቶች')}>
                               <button
                                 disabled={busyAction}
@@ -878,7 +865,11 @@ export default function AdminPortal() {
                     {filteredBookings.map(a => (
                       <tr key={a.id}>
                         <td data-label={t('Client', 'ደንበኛ')}>
+                          <div className="admin-client-identity">
                           <strong>{a.client === 'demo-client' ? t('Demo Client', 'ደንበኛ') : a.client}</strong>
+                          {a.telegramID&&<small style={{display:'block'}}>Telegram {a.telegramID}</small>}
+                          {a.phone&&<small style={{display:'block'}}>{a.phone}</small>}
+                          </div>
                         </td>
                         <td data-label={t('Therapist', 'ባለሙያ')}>{people.find(p => p.id === a.therapist)?.name}</td>
                         <td data-label={t('Date & Time', 'ቀንና ሰዓት')}>
@@ -994,11 +985,12 @@ export default function AdminPortal() {
           )}
 
           {/* ══ PACKAGES ══════════════════════════════════════════ */}
-          {tab === 'receipts' && <AdminTelegramReceipts adminRequest={adminRequest} onPendingChange={setReceiptCount} onPaymentChange={reloadPayments}/>}
+          {tab === 'receipts' && <AdminTelegramReceipts adminRequest={adminRequest} onPendingChange={setReceiptCount} onPaymentChange={reloadPayments} focusReference={receiptFocus}/>}
           {tab === 'packages' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <h1>{t('Package Sales & Payment Approvals', 'የጥቅሎች ሽያጭና ክፍያ ማጽደቅ')}</h1>
               <button type="button" onClick={()=>setTab('receipts')}>Open receipt inbox · Telegram uploads & checkout receipts ↗</button>
+              {paymentClient&&<div className="admin-client-payment-scope"><div><strong>{liveUsers.find(user=>user.id===paymentClient)?.name||'Client'} · {t('Purchase history','የግዢ ታሪክ')}</strong>{liveUsers.find(user=>user.id===paymentClient)?.telegram_id&&<span>Telegram {liveUsers.find(user=>user.id===paymentClient)?.telegram_id}</span>}</div><button type="button" onClick={()=>setTab('clients')}>{t('Back to clients','ወደ ደንበኞች')}</button><button type="button" onClick={()=>setPaymentClient('')}>{t('Show all clients','ሁሉንም ደንበኞች አሳይ')}</button></div>}
 
               {/* ── Payment Requests (requires admin action) ── */}
               <div style={{ margin: '24px 0' }}>
@@ -1030,7 +1022,7 @@ export default function AdminPortal() {
                     ))}
                     <input
                       type="search"
-                      placeholder={t('Search reference…', 'ዋቢ ቁጥር ፈልግ…')}
+                      placeholder={t('Search client, Telegram ID or reference…', 'ደንበኛ፣ የቴሌግራም መለያ ወይም ዋቢ ይፈልጉ…')}
                       value={paymentSearch}
                       onChange={e => setPaymentSearch(e.target.value)}
                       style={{ margin: 0, padding: '6px 12px', fontSize: '12px', minWidth: '180px' }}
@@ -1045,8 +1037,9 @@ export default function AdminPortal() {
                 ) : (
                   (() => {
                     const filtered = livePayments
+                      .filter(p=>!paymentClient||p.user_id===paymentClient)
                       .filter(p => paymentFilter === 'all' || p.status === paymentFilter)
-                      .filter(p => !paymentSearch.trim() || p.reference.toLowerCase().includes(paymentSearch.toLowerCase()));
+                      .filter(p => !paymentSearch.trim() || paymentMatchesClient(p,liveUsers,paymentSearch));
                     return filtered.length === 0 ? (
                       <div className="empty-state"><p>{t('No matching requests.', 'ምንም አልተገኘም።')}</p></div>
                     ) : (
@@ -1065,15 +1058,17 @@ export default function AdminPortal() {
                         <tbody>
                           {filtered.map(p => {
                             const totalCents = p.principal_cents + (p.fee_cents || 0) + (p.debt_component_cents || 0);
-                            const userEmail = liveUsers.find(u => u.id === p.user_id)?.email || p.user_id.slice(0, 12) + '…';
+                            const buyer = liveUsers.find(u => u.id === p.user_id);
+                            const buyerTelegram=p.source_telegram_id||buyer?.telegram_id;
                             return (
                               <tr key={p.id} style={{ background: p.status === 'pending' ? 'var(--accent-soft, #fffdf2)' : undefined }}>
                                 <td data-label={t('Date', 'ቀን')} style={{ fontSize: '12px', fontFamily: 'Space Mono, monospace', whiteSpace: 'nowrap' }}>
                                   {new Date(p.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                                 </td>
                                 <td data-label={t('Client ID', 'ደንበኛ')}>
-                                  <span style={{ fontSize: '12px', fontFamily: 'Space Mono, monospace' }}>{userEmail}</span>
-                                  {p.source_telegram_id&&<small style={{display:'block'}}>Telegram {p.source_telegram_id}</small>}
+                                  <strong>{buyer?.name||'Client'}</strong>
+                                  {buyerTelegram&&<small style={{display:'block'}}>Telegram {buyerTelegram}</small>}
+                                  {buyer?.email&&<small style={{display:'block',overflowWrap:'anywhere'}}>{buyer.email}</small>}
                                 </td>
                                 <td data-label={t('Package', 'ጥቅል')} style={{ textTransform: 'capitalize', fontWeight: 700 }}>
                                   {p.kind === 'comprehensive' ? '⭐ Comprehensive Care' : p.kind==='debt'?'Balance repayment':p.kind}
