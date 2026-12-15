@@ -5,6 +5,61 @@ import {stripTypeScriptTypes} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import ts from 'typescript';
 
+test('admin receipt inbox joins both upload paths, opens private previews, and protects payment linking',async()=>{
+ const source=readFileSync(new URL('../app/api/admin/telegram-receipts/route.ts',import.meta.url),'utf8')
+  .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
+ const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/^export \{\};\s*$/m,'');
+ const ref='a'.repeat(24), otherRef='b'.repeat(24), paymentID='00000000-0000-4000-8000-000000000401';
+ let authorized=true, signed=0, linked=0, uploads=0;
+ const payment={id:paymentID,user_id:'client',kind:'text',method:'cbe',status:'pending',proof_path:'private/payment',created_at:'2026-12-15T00:00:00Z'};
+ const rows=[
+  {reference:ref,telegram_id:123,package_kind:'text',review_note:'Manual review',status:'pending',created_at:'2026-12-15T01:00:00Z',payment_id:paymentID,proof_path:'support/first',mime_type:'application/pdf'},
+  {reference:otherRef,telegram_id:123,package_kind:null,review_note:'Manual review',status:'pending',created_at:'2026-12-15T02:00:00Z',payment_id:null,proof_path:'support/second',mime_type:'image/png'}
+ ];
+ const db={
+  from(table){
+   let filter=null;
+   const data=()=>table==='telegram_support_receipts'?rows:table==='payment_requests'?[payment]:table==='telegram_accounts'?[{telegram_id:123,user_id:'client'}]:[];
+   const q={select:()=>q,not:()=>q,order:()=>q,limit:()=>q,in:()=>q,
+    eq:(_column,value)=>{filter=value;return q;},
+    single:async()=>({data:table==='telegram_support_receipts'?rows.find(row=>row.reference===filter):payment,error:null}),
+    maybeSingle:async()=>({data:{user_id:'client'},error:null}),
+    insert:()=>q,throwOnError:async()=>({error:null}),
+    then:resolve=>resolve({data:data(),error:null})};return q;
+  },
+  storage:{from:()=>({
+   createSignedUrl:async()=>{signed++;return {data:{signedUrl:'https://private.example/signed'},error:null};},
+   download:async()=>({data:new Blob([new Uint8Array([137,80,78,71,13,10,26,10])]),error:null}),
+   upload:async()=>{uploads++;return {error:null};},remove:async()=>({error:null})
+  })},
+  rpc:async(_name,args)=>{linked++;return {data:args.receipt_id,error:null};}
+ };
+ const deps={authorizeAdmin:async()=>{if(!authorized)throw new Error('Unauthorized');return {db,user:{id:'admin'}};},
+  apiError:error=>Response.json({error:error.message},{status:400}),after:()=>{},deliverNotifications:async()=>{},
+  SUPPORT_RECEIPT_BUCKET:'telegram-support-receipts',PROOF_BUCKET:'payment-proofs',MAX_PROOF_BYTES:3145728,
+  proofType:()=> 'image/png',createHash:(await import('node:crypto')).createHash,randomUUID};
+ const module=await import('data:text/javascript,'+encodeURIComponent('export function create(deps){const {'+Object.keys(deps).join(',')+'}=deps;'+compiled+'\nreturn {GET,POST};}'));
+ const route=module.create(deps);
+ let result=await route.GET(new Request('https://example.com/api/admin/telegram-receipts'));
+ const body=await result.json();
+ assert.equal(body.receipts.length,2,'linked checkout receipts must not be duplicated');
+ assert.equal(body.receipts[0].reference,otherRef);
+ assert.equal(body.receipts[1].payment.id,paymentID);
+ result=await route.GET(new Request('https://example.com/api/admin/telegram-receipts?reference='+ref));
+ assert.equal((await result.json()).mimeType,'application/pdf');assert.equal(signed,1);
+ const post=input=>route.POST(new Request('https://example.com/api/admin/telegram-receipts',{method:'POST',body:JSON.stringify(input)}));
+ result=await post({action:'link',reference:ref,kind:'text',method:'cbe'});
+ assert.equal((await result.json()).paymentId,paymentID);assert.equal(uploads,0,'retry of a linked receipt must not upload again');
+ result=await post({action:'link',reference:otherRef,kind:'text',method:'cbe'});
+ assert.equal(result.status,200);assert.equal(linked,1);assert.equal(uploads,1);
+ result=await post({action:'link',reference:otherRef,kind:'invented',method:'cbe'});
+ assert.equal(result.status,400);assert.equal(linked,1);
+ authorized=false;
+ result=await route.GET(new Request('https://example.com/api/admin/telegram-receipts?reference='+ref));
+ assert.equal(result.status,400);assert.equal(signed,1,'unauthorized callers must not obtain file links');
+});
+
+
 test('Secretary chat answers on arrival, follows package context, and routes files and urgent care safely',async()=>{
  const loadLibrary=async(file,names,deps)=>{
   const source=readFileSync(new URL('../lib/'+file+'.ts',import.meta.url),'utf8')

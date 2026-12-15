@@ -2,7 +2,7 @@
 
 import { getSupabase } from '@/lib/supabase';
 import type { Appointment } from '@/components/Platform';
-import { useCallback,useState } from 'react';
+import { useCallback,useEffect,useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePlatform, statusLabel } from '@/components/Platform';
@@ -16,7 +16,7 @@ import {AdminAssessments} from '@/components/AssessmentManagement';
 import AdminFinance from '@/components/AdminFinance';
 import AdminTelegramReceipts from '@/components/AdminTelegramReceipts';
 
-type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'finance' | 'broadcast' | 'settings' | 'assessments';
+type Tab = 'overview' | 'therapists' | 'clients' | 'bookings' | 'messages' | 'packages' | 'receipts' | 'finance' | 'broadcast' | 'settings' | 'assessments';
 
 interface AdminUser {
   id: string;
@@ -80,6 +80,8 @@ export default function AdminPortal() {
   const [authInput, setAuthInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
+  const [receiptCount,setReceiptCount]=useState(0);
+  useEffect(()=>{const requested=new URLSearchParams(window.location.search).get('tab');if(requested==='receipts'||requested==='packages'||requested==='bookings')setTab(requested);},[]);
 
   // Live admin data from /api/admin
   const [liveUsers, setLiveUsers] = useState<AdminUser[]>([]);
@@ -103,6 +105,7 @@ export default function AdminPortal() {
     const token = (await getSupabase()?.auth.getSession())?.data.session?.access_token;
     return fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(secret ? { 'x-admin-passphrase': secret } : {}), ...init.headers } });
   },[passphrase]);
+  const reloadPayments=useCallback(()=>{void adminRequest().then(async response=>{if(response.ok){const data=await response.json();setLivePayments(data.payments||[]);setReceiptCount(data.receiptCount||0);}}).catch(()=>{});},[adminRequest]);
   function readBookings(rows: Record<string, unknown>[]) {
     return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:Number(a.duration_minutes||60), status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as Appointment; });
   }
@@ -115,6 +118,7 @@ export default function AdminPortal() {
       setLiveUsers(data.users || []);
       setLivePractices(data.practices || []);
       setLivePayments(data.payments || []);
+      setReceiptCount(data.receiptCount || 0);
       setBookings(readBookings(data.appointments || []));
       setPassphrase(secret);
       setAuth(true);
@@ -295,6 +299,7 @@ export default function AdminPortal() {
     ['bookings', t('Bookings', 'ቀጠሮዎች'), pendingAppts.length],
     ['messages', t('Messages', 'መልዕክቶች'), allMessages.length],
     ['packages', t('Package sales', 'ጥቅሎች'), pendingPaymentsCount || undefined],
+    ['receipts',t('Receipt inbox','የደረሰኝ መልዕክት ሳጥን'),receiptCount||undefined],
     ['finance', t('Platform wallet', 'የመድረኩ ቦርሳ')],
     ['broadcast', t('Channel Broadcast', 'Channel Broadcast')],
     ['assessments',t('Assessment library','የግምገማ ቤተ-መጻሕፍት')],
@@ -308,6 +313,7 @@ export default function AdminPortal() {
     bookings: '📅',
     messages: '💬',
     packages: '🛍️',
+    receipts:'🧾',
     finance: '💳',
     broadcast: '📢',
     assessments:'📋',
@@ -379,7 +385,7 @@ export default function AdminPortal() {
         </aside>
 
         {/* ── MAIN CONTENT ── */}
-        <main className="admin-content"><WorkspaceBanner label="ADDIS / PRACTICE OPERATIONS" title="Care, behind the scenes." description="A clear view of your practice. Review requests, support your practitioners and keep care moving."><button onClick={()=>setTab('bookings')}>Review appointments ↗</button><button onClick={()=>setTab('packages')}>Payment reviews</button><button onClick={()=>setTab('therapists')}>Practitioners</button></WorkspaceBanner>
+        <main className="admin-content"><WorkspaceBanner label="ADDIS / PRACTICE OPERATIONS" title="Care, behind the scenes." description="A clear view of your practice. Review requests, support your practitioners and keep care moving."><button onClick={()=>setTab('bookings')}>Review appointments ↗</button><button onClick={()=>setTab('receipts')}>Receipt inbox {receiptCount>0?'('+receiptCount+')':''}</button><button onClick={()=>setTab('therapists')}>Practitioners</button></WorkspaceBanner>
           {adminNotice && (
             <div style={{ padding: '14px 20px', background: 'var(--ink)', color: 'var(--paper)', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>✓ {adminNotice}</span>
@@ -988,10 +994,11 @@ export default function AdminPortal() {
           )}
 
           {/* ══ PACKAGES ══════════════════════════════════════════ */}
+          {tab === 'receipts' && <AdminTelegramReceipts adminRequest={adminRequest} onPendingChange={setReceiptCount} onPaymentChange={reloadPayments}/>}
           {tab === 'packages' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <h1>{t('Package Sales & Payment Approvals', 'የጥቅሎች ሽያጭና ክፍያ ማጽደቅ')}</h1>
-              <AdminTelegramReceipts adminRequest={adminRequest}/>
+              <button type="button" onClick={()=>setTab('receipts')}>Open receipt inbox · Telegram uploads & checkout receipts ↗</button>
 
               {/* ── Payment Requests (requires admin action) ── */}
               <div style={{ margin: '24px 0' }}>

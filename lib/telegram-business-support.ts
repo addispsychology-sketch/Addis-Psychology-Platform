@@ -116,7 +116,7 @@ async function queueHandoff(db:SupabaseClient,message:BusinessMessage,reason:str
   if(!admin) return false;
   const username=/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(message.chat.username||'')?` (@${message.chat.username})`:'';
   const {error}=await db.from('notification_jobs').upsert({
-    admin_chat_id:Number(admin),channel:'telegram',kind:'telegram_support',path:'/admin',
+    admin_chat_id:Number(admin),channel:'telegram',kind:'telegram_support',path:proofPath?'/admin?tab=receipts&receipt='+supportReference(message):'/admin',
     summary:`${reason}\n\nReply from the connected Addis support inbox. Telegram customer ID: ${message.chat.id}${username}.`,
     dedupe_key:`telegram_support:${supportReference(message)}:${admin}`,
     support_proof_path:proofPath||null,
@@ -258,7 +258,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
       await say(t('**You’re ready to start 🌿**\nYour receipt is saved and your provisional credits are in your wallet. Choose a therapist, then send a text or voice note. Our team will verify the transfer. If it can’t be verified, unused credits are removed and messaging may pause until any used balance is repaid.','**ውይይት መጀመር ይችላሉ 🌿**\nደረሰኝዎ ተቀምጧል፣ ጊዜያዊ ክሬዲቶችም በWallet አሉ። ባለሙያ መርጠው መልዕክት ይላኩ። ቡድናችን ዝውውሩን ያረጋግጣል። ካልተረጋገጠ ያልተጠቀሙት ክሬዲት ይወገዳል፣ የተጠቀሙትም እስኪከፈል ውይይት ሊቆም ይችላል።'),[button('/chat','💬 Start chatting','💬 ውይይት ይጀምሩ'),button('/wallet','My wallet','Wallet')]);
       return {flow:null,mode:'ai'};
     }
-    await db.from('telegram_support_receipts').upsert({reference:supportReference(message),telegram_id:message.chat.id,proof_path:proofPath,package_kind:selected||null,review_note:clues||'Manual review required'},{onConflict:'reference',ignoreDuplicates:true}).throwOnError();
+    await db.from('telegram_support_receipts').upsert({reference:supportReference(message),telegram_id:message.chat.id,proof_path:proofPath,mime_type:file.type,package_kind:selected||null,review_note:clues||'Manual review required'},{onConflict:'reference',ignoreDuplicates:true}).throwOnError();
     const {error:proofError}=await db.storage.from(SUPPORT_RECEIPT_BUCKET).upload(proofPath,file.bytes,{contentType:file.type,upsert:true});if(proofError)throw proofError;
     await queueHandoff(db,message,('Transfer receipt submitted for human review. '+packageNote+clues).trim(),proofPath);
     await say(t(

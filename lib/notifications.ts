@@ -62,7 +62,7 @@ export async function deliverNotifications() {
             const label=job.admin_chat_id?'Open admin review':job.kind==='message'?'Open private conversation':job.kind==='payment'?'View my wallet':applicationJob?'View application status':'View appointment';
             const receiptId=job.kind==='admin_payment'&&job.admin_chat_id
               ? /^admin_payment:([a-f0-9-]{36}):pending:\d+$/.exec(job.dedupe_key)?.[1] : undefined;
-            const markup={inline_keyboard:[[privateAppButton(label,job.path)]]};
+            const markup={inline_keyboard:[[privateAppButton(label,receiptId?'/admin?tab=receipts&payment='+receiptId:job.path)]]};
             if(job.kind==='telegram_support'&&job.support_proof_path&&job.admin_chat_id) {
               const {data:file,error}=await db.storage.from(SUPPORT_RECEIPT_BUCKET).download(job.support_proof_path);
               if(error||!file) throw new Error('Support receipt unavailable');
@@ -78,7 +78,7 @@ export async function deliverNotifications() {
               if(payment.proof_path) {
                 const {data:file,error:downloadError}=await db.storage.from(PROOF_BUCKET).download(payment.proof_path);
                 if(downloadError||!file) throw new Error('Receipt attachment unavailable');
-                const extension=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+                const extension=file.type==='application/pdf'?'pdf':file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
                 const form=new FormData();
                 form.set('chat_id', String(chatId));
                 form.set('document', file, `addis-receipt-${receiptId.slice(0,8)}.${extension}`);

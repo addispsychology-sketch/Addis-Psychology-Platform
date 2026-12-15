@@ -6,7 +6,7 @@ export async function GET(request: Request) {
  try {
   const {db}=await authorizeAdmin(request);
   const page=Math.max(1,Math.min(1000,Number(new URL(request.url).searchParams.get('page'))||1));
-  const [users,practices,applications,payments,refunds,requests,statuses,appointments,telegramAccounts]=await Promise.all([
+  const [users,practices,applications,payments,refunds,requests,statuses,appointments,telegramAccounts,unmatchedReceipts]=await Promise.all([
     db.auth.admin.listUsers({page,perPage:100}),
     db.from('practitioners').select('*').limit(500),
     db.from('practice_applications').select('*').limit(500),
@@ -15,9 +15,10 @@ export async function GET(request: Request) {
     db.from('appointment_requests').select('*').eq('status','pending').limit(200),
     db.from('account_status').select('*').limit(500),
     db.from('appointments').select('*').order('starts_at',{ascending:false}).limit(500),
-    db.from('telegram_accounts').select('user_id,telegram_id').limit(500)
+    db.from('telegram_accounts').select('user_id,telegram_id').limit(500),
+    db.from('telegram_support_receipts').select('reference',{count:'exact',head:true}).eq('status','pending').is('payment_id',null)
   ]);
-  if([users,practices,applications,payments,refunds,requests,statuses,appointments,telegramAccounts].some(x=>x.error)) throw new Error('Administration data unavailable.');
+  if([users,practices,applications,payments,refunds,requests,statuses,appointments,telegramAccounts,unmatchedReceipts].some(x=>x.error)) throw new Error('Administration data unavailable.');
   const appMap = new Map((applications.data || []).map(a => [a.user_id, a]));
   const telegramMap = new Map((telegramAccounts.data || []).map(a => [a.user_id, a.telegram_id]));
   const mergedPractices = (practices.data || []).map(p => ({
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   }));
   const clientPayments=(payments.data||[]).map(p=>({...p,source_telegram_id:p.source_telegram_id||telegramMap.get(p.user_id)||null}));
   const clientAppointments=(appointments.data||[]).map(a=>({...a,client_name:a.source_telegram_id?`${a.client_name} · Telegram ${a.source_telegram_id}`:a.client_name}));
-  return Response.json({users:users.data.users.map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata.full_name==='string'?u.user_metadata.full_name:'Member'})),practices:mergedPractices,payments:clientPayments,refunds:refunds.data,requests:requests.data,statuses:statuses.data,appointments:clientAppointments,page},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({users:users.data.users.map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata.full_name==='string'?u.user_metadata.full_name:'Member'})),practices:mergedPractices,payments:clientPayments,receiptCount:(unmatchedReceipts.count||0)+clientPayments.filter(p=>p.status==='pending').length,refunds:refunds.data,requests:requests.data,statuses:statuses.data,appointments:clientAppointments,page},{headers:{'Cache-Control':'no-store'}});
  }catch(error){return apiError(error)}
 }
 export async function POST(request: Request) {
