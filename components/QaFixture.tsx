@@ -7,7 +7,7 @@ import Chat from '@/app/chat/page';
 import Portal from '@/app/portal/page';
 import Directory from '@/app/therapists/page';
 import Packages from '@/app/packages/page';
-import {CheckoutContent} from '@/app/packages/checkout/page';
+import CheckoutContent from '@/components/PackageCheckoutPage';
 import Account from '@/components/AccountPanel';
 import PaymentCheckout from '@/components/PaymentCheckout';
 import OnlineTherapistPopup from '@/components/OnlineTherapistPopup';
