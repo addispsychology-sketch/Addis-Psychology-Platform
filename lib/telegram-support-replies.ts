@@ -4,9 +4,9 @@ import { TEXT_RATE, VOICE_MINUTE_RATE } from './commerce';
 export type SupportButton = { text: string; path: string };
 export type SupportReplyPart = { text:string; button?:SupportButton; details?:string };
 
-export function publicSupportFacts(lang:SupportLanguage,therapists:unknown[],selectedTherapist?:number|null,bookingStep?:string|null) {
+export function publicSupportFacts(lang:SupportLanguage,therapists:unknown[],selectedTherapist?:number|null,bookingStep?:string|null,liveAudioAvailable=false) {
   return JSON.stringify({services:SUPPORT_TOPICS.map(topic=>{
-    const part=topicReply(topic,lang,null);return {topic,description:part.text,details:part.details};
+    const part=topicReply(topic,lang,null,liveAudioAvailable);return {topic,description:part.text,details:part.details};
   }),rates:{textETB:TEXT_RATE,voiceMinuteETB:VOICE_MINUTE_RATE,packageFeePercent:5},therapists,selectedTherapist:selectedTherapist||null,bookingStep:bookingStep||null,replyLanguage:lang==='am'?'Amharic':'English'});
 }
 
@@ -14,7 +14,7 @@ export function supportButton(lang:SupportLanguage,path:string,en:string,am:stri
   return {text:localize(lang,en,am),path};
 }
 
-export function topicReply(topic:SupportTopic,lang:SupportLanguage,kind:PackageKind|null):SupportReplyPart {
+export function topicReply(topic:SupportTopic,lang:SupportLanguage,kind:PackageKind|null,liveAudioAvailable=false):SupportReplyPart {
   const text=(en:string,am:string)=>localize(lang,en,am);
   const button=(path:string,en:string,am:string)=>supportButton(lang,path,en,am);
   switch(topic) {
@@ -63,7 +63,11 @@ export function topicReply(topic:SupportTopic,lang:SupportLanguage,kind:PackageK
       text:text('Open Therapist Chat to send text or recorded voice notes. You can leave a message when a therapist is offline. Reply times depend on their availability.', 'የጽሑፍ ወይም የተቀዳ ድምጽ ለመላክ የባለሙያ ውይይት ይክፈቱ። ባለሙያው ከመስመር ውጭ ሲሆንም መልዕክት መተው ይችላሉ።'),
       button:button('/chat','Open therapist chat','የባለሙያ ውይይት ይክፈቱ'),
     };
-    case 'live_call':return {
+    case 'live_call':return liveAudioAvailable ? {
+      text:text('You can make a private live audio call with your therapist inside the app when you are both available. Live-call minutes are separate from recorded voice notes. Open your therapist conversation and tap the phone button.', 'ሁለታችሁም ሲገኙ በመተግበሪያው ውስጥ ከባለሙያዎ ጋር የቀጥታ ድምጽ ጥሪ ማድረግ ይችላሉ። የቀጥታ ጥሪ ደቂቃዎች ከተቀዱ የድምጽ መልዕክቶች የተለዩ ናቸው። የባለሙያዎን ውይይት ከፍተው የስልክ ምልክቱን ይጫኑ።'),
+      details:text('30 minutes: 945 ETB total. 60 minutes: 1,732.50 ETB total. Both include the 5% service fee. Only connected time uses minutes; unanswered calls use none. Calls are not recorded.', '30 ደቂቃ፦ 945 ብር። 60 ደቂቃ፦ 1,732.50 ብር። ሁለቱም 5% የአገልግሎት ክፍያ ያካትታሉ። ደቂቃዎች የሚቀነሱት ጥሪው ሲገናኝ ብቻ ነው፤ ያልተመለሰ ጥሪ አያስከፍልም። ጥሪዎች አይቀዱም።'),
+      button:button('/packages','Live audio packages','የቀጥታ ድምጽ ፓኬጆች'),
+    } : {
       text:text('Live phone calls are currently off. You can send recorded voice notes or request an online appointment with a therapist.', 'የቀጥታ የስልክ ጥሪ አሁን ዝግ ነው። የተቀዳ ድምጽ መላክ ወይም የኦንላይን ቀጠሮ መጠየቅ ይችላሉ።'),
       button:button('/therapists','Explore appointments','ቀጠሮዎችን ይመልከቱ'),
     };

@@ -1,4 +1,5 @@
 import 'server-only';
+import { relayAvailable } from './call-relay';
 import { createHash, randomUUID } from 'node:crypto';
 import { after } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -175,7 +176,8 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const safeQuestion=aiAllowed?publicSupportQuestion(text):'';
   const canPlan=state.mode!=='human'&&safeQuestion&&!greeting&&!optedIn&&!message.document&&!message.photo&&!urgentSafety(text)&&!needsHuman(text);
   const directory=canPlan?await careDirectoryFacts(care):[];
-  const facts=canPlan?publicSupportFacts(lang,directory,state.flow?.therapist,state.flow?.step):'';
+  const liveAudioAvailable=canPlan||question.topics.includes('live_call')?await relayAvailable():false;
+  const facts=canPlan?publicSupportFacts(lang,directory,state.flow?.therapist,state.flow?.step,liveAudioAvailable):'';
   const recentDialogue=(state.dialogue||[]).filter(turn=>(turn.at||0)>Date.now()-30*60*1000);
   const understood=canPlan?await understandSupportQuestion(safeQuestion,state.last_topic,state.package_kind,{history:recentDialogue,facts}):null;
   const remember=(reply:string,patch:StatePatch):StatePatch=>safeQuestion?{...patch,dialogue:[...recentDialogue.slice(-4),
@@ -308,7 +310,7 @@ async function handleSupportConversation(db:SupabaseClient,message:BusinessMessa
   const parts=topics.map<SupportReplyPart>(topic=>topic==='receipt'&&!receiptAvailable
     ? {text:t('Please submit your transfer receipt in Wallet so the Addis team can review it.','ደረሰኝዎን በWallet ይላኩ፤ የአዲስ ቡድን ይገመግመዋል።'),
       button:button('/wallet','Submit in Wallet','በWallet ይላኩ')}
-    : topicReply(topic,lang,question.packageKind));
+    : topicReply(topic,lang,question.packageKind,liveAudioAvailable));
   // Only app-authored public guidance goes to Gemini. Render account status and directory matches locally.
   const thanks=/^(?:thanks?(?: you)?|thank you|amesegenalehu|አመሰግናለሁ|እናመሰግናለን)[!. ]*$/iu.test(text);
   const fallback=parts.map(part=>part.text).join('\n\n')||(

@@ -117,6 +117,15 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   serviceFee:principal=>principal*0.05,moneyCents:cents=>(cents/100).toFixed(2)+' ETB',
  });
  const content=await loadLibrary('telegram-support-replies','supportButton,topicReply,publicSupportFacts',{...policy,TEXT_RATE:3,VOICE_MINUTE_RATE:12});
+ assert.match(content.topicReply('live_call','en',null).text,/currently off/);
+ const enabledCall=content.topicReply('live_call','en',null,true);
+ assert.match(enabledCall.text,/phone button/);
+ assert.match(enabledCall.details,/945 ETB.*1,732.50 ETB/);
+ assert.equal(enabledCall.button.path,'/packages');
+ const liveFacts=JSON.parse(content.publicSupportFacts('en',[],null,null,true)).services.find(item=>item.topic==='live_call');
+ assert.doesNotMatch(liveFacts.description,/currently off/);
+ assert.match(liveFacts.details,/unanswered calls use none/);
+ assert.equal(content.topicReply('live_call','am',null,true).button.path,'/packages');
  assert.ok(policy.supportQuestion('umm tell me about the platform').topics.includes('overview'));
  const state={mode:'new',language:'en',consent_until:null,package_kind:null,last_topic:null,lease_token:'test'};
  const calls=[],queued=[],uploads=[],drafts=[],ocr=[],purchases=[],sourceUpdates=[];
@@ -152,6 +161,7 @@ test('Secretary chat answers on arrival, follows package context, and routes fil
   ...policy,...content, createHash:(await import('node:crypto')).createHash, randomUUID, after:()=>{},
   supportHtml:text=>text, handleCareFlow:async()=>({handled:false,flow:null}),
   telegramAccountActive:async()=>true,
+  relayAvailable:async()=>false,
   careDirectoryFacts:async()=>[{id:12,name:'Dawit',gender:'Male'}],
   showTherapistCards:async(_ctx,_online,_offset,_language,gender)=>{shownGender.push(gender);return {token:'profiles',step:'directory',expiresAt:Date.now()+60000};},
   beginCareBooking:async(_ctx,id,medium)=>{bookingChoices.push({id,medium});return {token:'booking',step:'day',therapist:id,medium,expiresAt:Date.now()+60000};},
