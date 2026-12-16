@@ -110,14 +110,16 @@ export default function PaymentCheckout({
   }
 
   if (submitted) {
+    const differentPackage=submitted.kind!==kind;
+    const receiptLabel=submitted.kind==='debt'?'Balance repayment':PACKAGE_META[submitted.kind as PackageKind]?.label;
     return (
       <section className="care-card payment-success" role="status">
         <div className="payment-success-badge">
-          <CheckCircle2 size={32} />
+          {differentPackage?<FileText size={32}/>:<CheckCircle2 size={32} />}
         </div>
-        <h2>{submitted.status==='rejected'?'Receipt not approved.':submitted.status==='approved'?'Payment approved.':submitted.activated?'Your credits are ready.':'Receipt received.'}</h2>
+        <h2>{differentPackage?'Your earlier receipt is in review.':submitted.status==='rejected'?'Receipt not approved.':submitted.status==='approved'?'Payment approved.':submitted.activated?'Your credits are ready.':'Receipt received.'}</h2>
         <p>
-          {submitted.status==='rejected'?'This receipt could not be verified. Check your wallet for any balance due, or contact the Addis team if you need help.':submitted.status==='approved'?'Your transfer has been verified. Your current credits and payment details are saved in your wallet.':submitted.activated
+          {differentPackage?`You selected ${meta.label}, but the receipt below is for ${receiptLabel}. We review one receipt at a time. Please wait for that review before paying for ${meta.label}. This receipt does not purchase the newly selected package. You can still use credits already in your wallet.`:submitted.status==='rejected'?'This receipt could not be verified. Check your wallet for any balance due, or contact the Addis team if you need help.':submitted.status==='approved'?'Your transfer has been verified. Your current credits and payment details are saved in your wallet.':submitted.activated
             ? isLivePackage(submitted.kind)?'Your live-call minutes are ready while we verify your transfer. Open a therapist conversation, agree on a time, then tap the phone icon when you are both here. If the receipt is rejected, unused minutes are removed and only connected time already used becomes a balance due.':'You can start messaging now while we verify your transfer. If the receipt is rejected, we remove unused credits and only charge for what you used.'
             : 'Messaging will reopen once we confirm the repayment. Any package included in this transfer will be added at the same time.'}
         </p>

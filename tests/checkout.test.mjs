@@ -44,6 +44,7 @@ test('checkout accepts terms in place, keeps a failed upload selected, and resto
  assert.ok(walk(tree).some(node=>node.props?.href==='/chat'));
  state.length=0;fixture.wallet.payment_requests=[{id:'saved-receipt',kind:'text',status:'pending',provisional:true}];
  tree=render({receiptId:'saved-receipt'});assert.match(text(tree),/Your credits are ready/);assert.equal(walk(tree).some(node=>node.type==='form'),false,'reopening a pending receipt must not invite another upload');
+ tree=render({kind:'live30',receiptId:undefined});assert.match(text(tree),/Your earlier receipt is in review/);assert.match(text(tree),/selected Live Audio · 30, but the receipt below is for Text Package/);assert.doesNotMatch(text(tree),/Your credits are ready/);assert.equal(walk(tree).some(node=>node.type==='form'),false,'another pending package cannot be mistaken for live-call credit or invite a second transfer');
  state.length=0;fixture.wallet.payment_requests[0].status='rejected';fixture.wallet.wallets[0].debt_cents=300;
  tree=render({receiptId:'saved-receipt'});assert.match(text(tree),/Receipt not approved/);assert.equal(walk(tree).some(node=>node.props?.href==='/chat'),false);
 });
