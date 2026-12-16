@@ -14,6 +14,7 @@ import '@/components/workspaces.css';
 import AdminBroadcast from '@/components/AdminBroadcast';
 import {AdminAssessments} from '@/components/AssessmentManagement';
 import AdminFinance from '@/components/AdminFinance';
+import AdminCallSetup from '@/components/AdminCallSetup';
 import AdminTelegramReceipts from '@/components/AdminTelegramReceipts';
 import { clientPurchases, paymentMatchesClient, type AdminClient } from '@/lib/admin-clients';
 
@@ -106,6 +107,7 @@ export default function AdminPortal() {
     const token = (await getSupabase()?.auth.getSession())?.data.session?.access_token;
     return fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(secret ? { 'x-admin-passphrase': secret } : {}), ...init.headers } });
   },[passphrase]);
+  const callSetupRequest=useCallback((init:RequestInit,path:string)=>adminRequest(init,passphrase,path),[adminRequest,passphrase]);
   const reloadPayments=useCallback(()=>{void adminRequest().then(async response=>{if(response.ok){const data=await response.json();setLivePayments(data.payments||[]);setLiveUsers(data.users||[]);setReceiptCount(data.receiptCount||0);}}).catch(()=>{});},[adminRequest]);
   function readBookings(rows: Record<string, unknown>[]) {
     return rows.map(a => { const local = new Date(Date.parse(String(a.starts_at)) + 10800000).toISOString(); return { id: String(a.id), clientID:String(a.client_id),telegramID:a.source_telegram_id,therapist: Number(a.therapist_id), date: local.slice(0,10), time: local.slice(11,16), medium: a.medium,sessionKind:a.session_kind,durationMinutes:Number(a.duration_minutes||60), status: a.status, price: a.price, client: a.client_name, phone: a.phone, language: a.language } as AdminBooking; });
@@ -1196,6 +1198,7 @@ export default function AdminPortal() {
           {tab === 'assessments' && <AdminAssessments request={(init,path)=>adminRequest(init,passphrase,path)}/>}
           {tab === 'settings' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              <AdminCallSetup request={callSetupRequest}/>
               <h1>{t('Platform Governance & Settings', 'ቅንብሮች')}</h1>
               <div className="notice" style={{ margin: '16px 0 24px' }}>
                 {t(

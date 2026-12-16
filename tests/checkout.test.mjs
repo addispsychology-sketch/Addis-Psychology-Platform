@@ -23,7 +23,7 @@ test('checkout accepts terms in place, keeps a failed upload selected, and resto
  const Checkout=load('components/PaymentCheckout.tsx',{
   react,'next/link':{default:'a'},'lucide-react':new Proxy({},{get:(_target,name)=>name}),
   '@/lib/supabase':{authenticatedFetch:async(path,init)=>{calls.push(path);if(path==='/api/wallet'){assert.equal(init.body.get('kind'),'text');assert.equal(init.body.get('method'),'telebirr');if(interrupt)throw new TypeError('Failed to fetch');return {receiptId:'saved-receipt',activated:true,status:'pending'};}return {ok:true};}},
-  './Platform':{usePlatform:()=>fixture},'@/lib/payment-policy':policy,'@/lib/packages':packages,'@/lib/prepare-payment-proof':prepare,'./TermsConsent':{default:'TermsConsent'}
+  './Platform':{usePlatform:()=>fixture},'@/lib/payment-policy':policy,'@/lib/packages':packages,'@/lib/prepare-payment-proof':prepare,'./TermsConsent':{default:'TermsConsent'},'@/lib/live-audio':load('lib/live-audio.ts'),'@/lib/useCallAvailability':{useCallAvailability:()=>false}
  }).default;
  const walk=node=>!node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).flatMap(walk)];
  const text=node=>node==null?'':typeof node==='object'?[node.props?.children].flat(Infinity).map(text).join(''):String(node);
@@ -108,6 +108,7 @@ test('wallet endpoint requires account terms, validates files, and schedules adm
  'next/server':{after:callback=>callback()},'@/lib/notifications':{deliverNotifications:async()=>notified++},
  '@/lib/server-auth':{authorize:async()=>({user:{id:'verified-client'}})},'@/lib/server-services':{serviceDb:()=>({}),apiError:error=>Response.json({error:error.message},{status:400})},
  '@/lib/payment-policy':{birrCents:()=>0},'@/lib/require-terms':{requireTerms:async()=>{if(!terms)throw new Error('Accept terms first');}},
+ '@/lib/packages':load('lib/packages.ts'),'@/lib/live-audio':load('lib/live-audio.ts'),'@/lib/call-relay':{relayAvailable:async()=>false},
  '@/lib/payment-proof':proof,'@/lib/submit-payment':{submitPaymentReceipt:async(_db,user,input,bytes)=>{assert.equal(user,'verified-client');assert.deepEqual(input,{kind:'text',method:'cbe',expectedDebt:0});assert.deepEqual(bytes,png);saved++;return {ok:true,receiptId:'saved-receipt',status:'pending',activated:true};}}
  });
  const request=(file=new File([png],'receipt.png'))=>{const form=new FormData();for(const [key,value] of Object.entries({action:'payment',kind:'text',method:'cbe',expectedDebt:'0'}))form.set(key,value);form.set('screenshot',file);return new Request('https://example.test/api/wallet',{method:'POST',body:form});};

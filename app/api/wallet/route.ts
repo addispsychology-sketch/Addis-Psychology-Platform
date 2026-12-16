@@ -6,6 +6,9 @@ import { birrCents } from '@/lib/payment-policy';
 import { requireTerms } from '@/lib/require-terms';
 import { MAX_PROOF_BYTES } from '@/lib/payment-proof';
 import {submitPaymentReceipt} from '@/lib/submit-payment';
+import {isCheckoutKind} from '@/lib/packages';
+import {isLivePackage} from '@/lib/live-audio';
+import {relayAvailable} from '@/lib/call-relay';
 export const maxDuration=60;
 export async function GET(request: Request) {
  try {
@@ -28,7 +31,8 @@ export async function POST(request: Request) {
    if(!['telebirr','cbe'].includes(input.method) || typeof input.destination!=='string' || !/^[0-9+ ()-]{7,30}$/.test(input.destination)) throw new Error('Enter the account or phone number to receive your refund.');
    const {error}=await db.rpc('request_refund',{client:user.id,credit_id:input.lotId||null,cents:input.lotId?null:birrCents(input.amount),payout_method:input.method,payout_destination:input.destination.trim()});if(error)throw new Error(error.message);
   } else if(input.action==='payment') {
-   if(!['text','voice','comprehensive','combined','debt'].includes(input.kind) || !['telebirr','cbe'].includes(input.method)) throw new Error('Select a package and payment method.');
+   if(!isCheckoutKind(input.kind) || !['telebirr','cbe'].includes(input.method)) throw new Error('Select a package and payment method.');
+   if(isLivePackage(input.kind)&&!await relayAvailable())throw new Error('Live-call purchases are paused while the audio network is unavailable. Please do not transfer money for this package yet.');
    const expectedDebt=Number(input.expectedDebt ?? 0);
    if(!Number.isSafeInteger(expectedDebt)||expectedDebt<0) throw new Error('Refresh Wallet and try again.');
    const file = form?.get('screenshot');

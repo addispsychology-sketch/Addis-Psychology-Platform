@@ -13,10 +13,12 @@ import {
   ReceiptText,
   Sparkles,
   Wallet,
+  Headphones,
 } from 'lucide-react';
 import { Page } from '@/components/Shell';
 import { usePlatform } from '@/components/Platform';
 import {checkoutPath} from '@/lib/packages';
+import {callTime,liveSeconds} from '@/lib/live-audio';
 import { authenticatedFetch } from '@/lib/supabase';
 import { PACKAGE_PRINCIPAL, moneyCents, refundableCents, serviceFee } from '@/lib/payment-policy';
 
@@ -123,6 +125,7 @@ export default function WalletPage() {
                 </div>
               </div>
 
+              <div className="wallet-live-credits"><Headphones size={26}/><div><strong>{wallet?callTime(liveSeconds(wallet)):'—'} live audio</strong><small>Separate from voice notes · connected seconds only</small></div><Link href="/packages#live-packages-heading">Call packages →</Link></div>
               <div className="wallet-balance-actions">
                 <button
                   type="button"
@@ -332,7 +335,7 @@ export default function WalletPage() {
                     <option value="">Existing therapy funds · {moneyCents(legacyFunds)}</option>
                     {refundableLots.map(x => (
                       <option key={x.id} value={x.id}>
-                        Package · {x.texts} texts / {(x.voice_seconds / 60).toFixed(1)} minutes ·{' '}
+                        Package · {x.initial_live_seconds?callTime(Number(x.live_seconds||0))+' live audio':x.texts+' texts / '+(x.voice_seconds/60).toFixed(1)+' voice min'} ·{' '}
                         {moneyCents(refundableCents(x))}
                       </option>
                     ))}

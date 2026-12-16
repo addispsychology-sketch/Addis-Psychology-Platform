@@ -82,7 +82,7 @@ export async function deliverNotifications() {
                 const form=new FormData();
                 form.set('chat_id', String(chatId));
                 form.set('document', file, `addis-receipt-${receiptId.slice(0,8)}.${extension}`);
-                form.set('caption', `Receipt for review · ${payment.kind==='debt'?'Balance repayment':payment.kind}\n${payment.method.toUpperCase()} · ${moneyCents(Number(payment.principal_cents)+Number(payment.fee_cents)+Number(payment.debt_component_cents||0))}${payment.source_telegram_id?'\nTelegram client: '+payment.source_telegram_id:''}`);
+                form.set('caption', `Receipt for review · ${payment.kind==='debt'?'Balance repayment':payment.kind==='live30'?'Live audio · 30 minutes':payment.kind==='live60'?'Live audio · 60 minutes':payment.kind}\n${payment.method.toUpperCase()} · ${moneyCents(Number(payment.principal_cents)+Number(payment.fee_cents)+Number(payment.debt_component_cents||0))}${payment.source_telegram_id?'\nTelegram client: '+payment.source_telegram_id:''}`);
                 form.set('reply_markup',JSON.stringify(markup));
                 await telegram('sendDocument',form);
               } else {

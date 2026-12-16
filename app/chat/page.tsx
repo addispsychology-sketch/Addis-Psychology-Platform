@@ -54,6 +54,7 @@ import {AssessmentChatDemo} from '@/components/AssessmentPreview';
 import GuestChatDemo from '@/components/GuestChatDemo';
 import PackageArtwork from '@/components/PackageArtwork';
 import TherapistBio from '@/components/TherapistBio';
+import LiveCallButton from '@/components/LiveCallButton';
 import { chatClock } from '@/lib/chat-time';
 
 const savedKey='addis-saved-therapists';
@@ -739,6 +740,7 @@ function TrueFullscreenChat() {
             </div>
 
             <div className="native-header-actions">
+              {userId&&<LiveCallButton conversation={selectedConversationId}/>}
               {userId && (
                 <button
                   type="button"

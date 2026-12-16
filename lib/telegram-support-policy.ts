@@ -15,6 +15,7 @@ export function publicSupportQuestion(text:string) {
 }
 export const PACKAGE_LABELS: Record<PackageKind,string> = {
   text:'Write it out', voice:'Say it your way', comprehensive:'Comprehensive Care', combined:'A little of both',
+  live30:'Live Audio · 30 minutes',live60:'Live Audio · 60 minutes',
 };
 export const SUPPORT_RECEIPT_BUCKET = 'telegram-support-receipts';
 // Match public support topics locally, so Gemini receives no customer message, ID or files.

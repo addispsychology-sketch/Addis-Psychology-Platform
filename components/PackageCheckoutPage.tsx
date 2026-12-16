@@ -6,14 +6,14 @@ import {ArrowLeft,ShieldCheck,MessageCircle,ReceiptText} from 'lucide-react';
 import {Page} from '@/components/Shell';
 import PaymentCheckout from '@/components/PaymentCheckout';
 import PackageArtwork from '@/components/PackageArtwork';
-import {packageOptions,isCheckoutKind,checkoutPath} from '@/lib/packages';
+import {packageOptions,livePackageOptions,isCheckoutKind,checkoutPath} from '@/lib/packages';
 import '@/app/packages/checkout/checkout.css';
 
 export default function CheckoutContent(){
  const params=useSearchParams(),router=useRouter();
  const kind=params.get('kind')||'comprehensive';
  if(!isCheckoutKind(kind))return <Page><div className="care-page care-modern"><h1>Choose your package.</h1><p>This package link is unavailable.</p><Link href="/packages">View all packages →</Link></div></Page>;
- const item=packageOptions.find(item=>item.kind===kind);
+ const item=[...packageOptions,...livePackageOptions].find(item=>item.kind===kind);
  return <Page wide><div className="care-page care-modern packages-modern package-checkout-page">
   <Link href="/packages" className="checkout-back"><ArrowLeft size={16}/>All packages</Link>
   <div className="checkout-page-layout"><aside className="checkout-package-summary">

@@ -118,6 +118,9 @@ test('packages use the requested text and per-minute voice rates', () => {
  for(const bundle of bundles)assert.equal(PACKAGE_PRINCIPAL[bundle.id],Math.round(bundle.price*100));
  assert.deepEqual(bundles.map(bundle=>(PACKAGE_PRINCIPAL[bundle.id]+serviceFee(PACKAGE_PRINCIPAL[bundle.id]))/100),[315,756,976.5,1071]);
  assert.equal(bundles[1].voiceSeconds, 3600);
+ assert.equal(PACKAGE_PRINCIPAL.live30+serviceFee(PACKAGE_PRINCIPAL.live30),94500);
+ assert.equal(PACKAGE_PRINCIPAL.live60+serviceFee(PACKAGE_PRINCIPAL.live60),173250);
+ assert.equal(refundableCents({principal_cents:165000,texts:0,voice_seconds:0,initial_texts:0,initial_voice_seconds:0,live_seconds:1800,initial_live_seconds:3600}),82500);
  const original = { texts: 4, voiceSeconds: 60 };
  assert.deepEqual(addBundle(original, bundles[3]), { texts: 104, voiceSeconds: 3660 });
  assert.deepEqual(original, { texts: 4, voiceSeconds: 60 });

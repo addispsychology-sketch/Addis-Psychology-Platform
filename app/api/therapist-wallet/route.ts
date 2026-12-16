@@ -13,16 +13,19 @@ export async function GET(request:Request){
  try {
   const {db,practice}=await practiceFor(request);
   const conversation=new URL(request.url).searchParams.get('conversation');
-  const earnings=db.from('chat_earnings_summary').select('conversation_id,verified_gross_cents,pending_gross_cents,unpaid_gross_cents,text_count,voice_seconds,latest').eq('therapist_id',practice.id);
+  const columns='conversation_id,verified_gross_cents,pending_gross_cents,unpaid_gross_cents,text_count,voice_seconds,live_seconds,latest';
+  const earnings=(includeLive=true)=>db.from('chat_earnings_summary').select(includeLive?columns:columns.replace(',live_seconds','')).eq('therapist_id',practice.id);
   if(conversation){
    if(!/^[a-f0-9-]{36}$/i.test(conversation)) throw new Error('Invalid conversation.');
-   const {data,error}=await earnings.eq('conversation_id',conversation).maybeSingle();
+   let result=await earnings().eq('conversation_id',conversation).maybeSingle();
+   if(result.error?.code==='42703')result=await earnings(false).eq('conversation_id',conversation).maybeSingle();
+   const {data,error}=result;
    if(error) throw new Error('Conversation earnings unavailable.');
    return Response.json({conversation:data},{headers:{'Cache-Control':'no-store'}});
   }
   const [wallet,lines,history]=await Promise.all([
    db.rpc('therapist_wallet_snapshot',{practice:practice.id}),
-   earnings.order('latest',{ascending:false}).limit(40),
+   (async()=>{const result=await earnings().order('latest',{ascending:false}).limit(40);return result.error?.code==='42703'?earnings(false).order('latest',{ascending:false}).limit(40):result;})(),
    db.from('therapist_cashouts').select('id,amount_cents,method,status,created_at,transfer_reference').eq('therapist_id',practice.id).order('created_at',{ascending:false}).limit(30),
   ]);
   if(wallet.error||lines.error||history.error) throw new Error('Therapist wallet unavailable.');

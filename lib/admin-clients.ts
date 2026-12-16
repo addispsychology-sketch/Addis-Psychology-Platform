@@ -21,7 +21,7 @@ export function adminClients(users:DirectoryUser[],accounts:TelegramAccount[],bo
 type ClientPayment = {user_id:string;kind:string;status:string;principal_cents:number;fee_cents?:number;debt_component_cents?:number;source_telegram_id?:number|string|null;reference?:string};
 export function clientPurchases(payments:ClientPayment[],clientID:string){
  const rows=payments.filter(payment=>payment.user_id===clientID);
- const packages=rows.filter(payment=>['text','voice','combined','comprehensive'].includes(payment.kind));
+ const packages=rows.filter(payment=>['text','voice','combined','comprehensive','live30','live60'].includes(payment.kind));
  return {total:rows.length,approved:packages.filter(payment=>payment.status==='approved').length,
   pending:rows.filter(payment=>payment.status==='pending').length,
   verifiedCents:rows.filter(payment=>payment.status==='approved').reduce((sum,payment)=>sum+payment.principal_cents+(payment.fee_cents||0)+(payment.debt_component_cents||0),0)};

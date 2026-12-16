@@ -1,4 +1,6 @@
-export default function PackageArtwork({kind}:{kind:'text'|'voice'|'combined'|'comprehensive'}) {
+import type {PackageKind} from '@/lib/packages';
+export default function PackageArtwork({kind}:{kind:PackageKind}) {
+  if(kind==='live30'||kind==='live60')return <svg className={'package-artwork art-'+kind} viewBox="0 0 80 80" width="64" height="64" fill="none" aria-hidden="true"><circle cx="40" cy="40" r="33" stroke="#00ebd7" opacity=".22"/><ellipse cx="40" cy="40" rx="38" ry="17" transform="rotate(-35 40 40)" stroke="#a9fb60" opacity=".3"/><path d="M22 43v-7a18 18 0 0 1 36 0v7" stroke="#00ebd7" strokeWidth="5" strokeLinecap="round"/><rect x="18" y="36" width="11" height="21" rx="5" fill="#a9fb60"/><rect x="51" y="36" width="11" height="21" rx="5" fill="#a9fb60"/><path d="M57 53v3a8 8 0 0 1-8 8h-8" stroke="#00ebd7" strokeWidth="3" strokeLinecap="round"/><rect x="35" y="60" width="12" height="7" rx="3.5" fill="#00ebd7"/><path d={kind==='live60'?'M33 39v10m7-14v18m7-14v10':'M35 39v10m10-10v10'} stroke="#a9fb60" strokeWidth="3" strokeLinecap="round"/><circle cx="63" cy="17" r="3" fill="#a9fb60"/></svg>;
   return <svg className={'package-artwork art-'+kind} viewBox="0 0 80 80" width="64" height="64" fill="none" aria-hidden="true">
     <circle cx="40" cy="40" r="32" stroke="currentColor" opacity=".2"/>
     <ellipse cx="40" cy="40" rx="38" ry="17" transform="rotate(-35 40 40)" stroke="currentColor" opacity=".35"/>

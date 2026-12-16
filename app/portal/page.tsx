@@ -27,6 +27,7 @@ import {messageClock,chatClock} from '@/lib/chat-time';
 import {MessageCircle,CalendarDays,LayoutDashboard,SlidersHorizontal,UserRound,ClipboardList,Search,Mic,Send,WalletCards} from 'lucide-react';
 import {AssessmentConversation,TherapistAssessments} from '@/components/AssessmentManagement';
 import TherapistWallet,{ConversationEarnings} from '@/components/TherapistWallet';
+import LiveCallButton from '@/components/LiveCallButton';
 
 const CLINICAL_TEMPLATES = [
   {
@@ -556,6 +557,7 @@ function TherapistPortalInner() {
 
               {/* Right Column: Live Conversation Thread & Practitioner Composer */}
               <div className="therapist-chat-main">
+                {roomVisible&&selectedClient&&<div className="therapist-live-call-action"><span>Live audio with this client</span><LiveCallButton conversation={selectedClient.id}/></div>}
                 {roomVisible&&selectedClient&&<ConversationEarnings key={selectedClient.id} conversation={selectedClient.id} latest={thread.findLast(m=>m.from==='client')?.id}/>}
                 <div className="therapist-message-stream"><AssessmentConversation conversationId={activeConversation||undefined} canAssign/>
                   {!thread.length ? (

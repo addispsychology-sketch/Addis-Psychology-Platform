@@ -18,13 +18,15 @@ import {
 import { authenticatedFetch } from '@/lib/supabase';
 import { usePlatform } from './Platform';
 import { PACKAGE_PRINCIPAL, PAYEE, PAYMENT_DESTINATIONS, moneyCents, serviceFee, TERMS_VERSION } from '@/lib/payment-policy';
-import { checkoutPath,type CheckoutKind } from '@/lib/packages';
+import { checkoutPath,type CheckoutKind,type PackageKind } from '@/lib/packages';
+import {isLivePackage} from '@/lib/live-audio';
+import {useCallAvailability} from '@/lib/useCallAvailability';
 import {preparePaymentProof} from '@/lib/prepare-payment-proof';
 import TermsConsent from './TermsConsent';
 
-type PackageKind = 'text' | 'voice' | 'comprehensive' | 'combined';
-
 const PACKAGE_META: Record<PackageKind, { label: string; credits: string }> = {
+  live30:{label:'Live Audio · 30',credits:'30 live-call minutes'},
+  live60:{label:'Live Audio · 60',credits:'60 live-call minutes'},
   text: { label: 'Text Package', credits: '100 text messages' },
   voice: { label: 'Voice Package', credits: '60 voice minutes' },
   comprehensive: { label: 'Comprehensive Care', credits: '250 texts + 15 voice min' },
@@ -48,6 +50,7 @@ export default function PaymentCheckout({
   onReceiptSaved?:(id:string)=>void;
 }) {
   const { userId, wallet, refreshWallet } = usePlatform();
+  const callAvailable=useCallAvailability();
   const [method, setMethod] = useState<'telebirr' | 'cbe'>('telebirr');
   const [screenshot, setScreenshot] = useState<{ file: File; url: string;resized:boolean } | null>(null);
   const [preparing,setPreparing]=useState(false),[agree,setAgree]=useState(false);
@@ -115,7 +118,7 @@ export default function PaymentCheckout({
         <h2>{submitted.status==='rejected'?'Receipt not approved.':submitted.status==='approved'?'Payment approved.':submitted.activated?'Your credits are ready.':'Receipt received.'}</h2>
         <p>
           {submitted.status==='rejected'?'This receipt could not be verified. Check your wallet for any balance due, or contact the Addis team if you need help.':submitted.status==='approved'?'Your transfer has been verified. Your current credits and payment details are saved in your wallet.':submitted.activated
-            ? 'You can start messaging now while we verify your transfer. If the receipt is rejected, we remove unused credits and only charge for what you used.'
+            ? isLivePackage(submitted.kind)?'Your live-call minutes are ready while we verify your transfer. Open a therapist conversation, agree on a time, then tap the phone icon when you are both here. If the receipt is rejected, unused minutes are removed and only connected time already used becomes a balance due.':'You can start messaging now while we verify your transfer. If the receipt is rejected, we remove unused credits and only charge for what you used.'
             : 'Messaging will reopen once we confirm the repayment. Any package included in this transfer will be added at the same time.'}
         </p>
         <div className="payment-success-steps">
@@ -137,12 +140,14 @@ export default function PaymentCheckout({
 
   const nextTarget = returnPath || checkoutPath(kind)+(receiptId?'&receipt='+encodeURIComponent(receiptId):'');
 
+  if(isLivePackage(kind)&&callAvailable!==true)return <section className="care-card payment-checkout"><span className="eyebrow">LIVE AUDIO / A VOICE BESIDE YOU</span><h2>{callAvailable===null?'Checking live audio…':'Live audio is being prepared.'}</h2><p>Call packages will open once our audio network is ready. Please wait before making a transfer for live-call minutes.</p><Link className="outline" href="/packages">Explore text & voice-note packages →</Link></section>;
+
   return (
     <section className="care-card payment-checkout" aria-label="Express package checkout">
       <div className="checkout-top-header">
         <div>
           <span className="eyebrow">EXPRESS CHECKOUT · {meta.label.toUpperCase()}</span>
-          <h2>{isRepayment ? 'Clear your balance' : 'Pay, upload, and start chatting'}</h2>
+          <h2>{isRepayment ? 'Clear your balance' : isLivePackage(kind)?'Make room for a real conversation':'Pay, upload, and start chatting'}</h2>
           <p>Send the exact total by Telebirr or CBE, then attach the transfer receipt.</p>
         </div>
         <span className="checkout-credit-pill">

@@ -13,6 +13,8 @@ import PaymentCheckout from '@/components/PaymentCheckout';
 import OnlineTherapistPopup from '@/components/OnlineTherapistPopup';
 import { Page } from '@/components/Shell';
 import AdminBroadcast from '@/components/AdminBroadcast';
+import {CallPanel} from '@/components/AudioCalls';
+import type {CallView} from '@/lib/live-call-session';
 import { useConversationActivity } from '@/lib/useConversationActivity';
 function ActivityHarness({conversation}:{conversation:string}) {
  const {userId}=usePlatform();
@@ -56,8 +58,13 @@ function PortalWorkspacePreview(){
  const noView=useCallback(()=>{},[]);
  return <Context.Provider value={{...platform,userId:'local-portal-preview',ownTherapistId:9001,people:previewPeople,conversations:[{id:'preview-care-a',client_id:'sample-a',therapist_id:9001},{id:'preview-care-b',client_id:'sample-b',therapist_id:9001}],activeConversation:active,setActiveConversation:setActive,setViewedConversation:noView,messages:notes,messagesReady:true,markAsRead:mark,unreadConversation:id=>reads[id]?0:notes.filter(m=>m.conversationId===id&&m.from==='client').length,settings:()=>conf,updateSettings:async(_id,next)=>{setConf(next);return true;},state:{...platform.state,appointments},updateAppointment:async(id,patch)=>{setAppointments(current=>current.map(a=>a.id===id?{...a,...patch}:a));return {ok:true};},reply:async(id,text,audio,durationSeconds)=>{const localAudio=audio?URL.createObjectURL(await(await fetch(audio)).blob()):undefined;setNotes(current=>[...current,{id:crypto.randomUUID(),therapist:id,conversationId:active,from:'therapist',text,audio:localAudio,durationSeconds,at:new Date().toISOString()}]);return {ok:true};},editMessage:async(id,text)=>{setNotes(current=>current.map(m=>m.id===id?{...m,text,editedAt:new Date().toISOString()}:m));return {ok:true};}}}><div className="portal-preview-notice">LOCAL DESIGN PREVIEW · SAMPLE CLIENTS · NO MESSAGES SENT</div><Portal/></Context.Provider>;
 }
+function CallDesignPreview(){
+ const [view,setView]=useState<CallView>({call:{id:'preview-only',conversation:'preview-only',caller:'therapist',client:'preview',therapist:'therapist',state:'ringing',billedSeconds:0,remainingSeconds:1800,expiresAt:'',peerName:'Your therapist'},label:'Incoming audio call',incoming:true,connected:false,muted:false,needsPlayback:false});
+ return <Page><div className="care-page care-modern"><span className="eyebrow">LOCAL DESIGN PREVIEW</span><h1>A voice beside you.</h1><p>This is a visual demo. No microphone, connection, payment, or credits are used.</p><button className="outline" onClick={()=>setView(current=>({...current,incoming:true,connected:false,call:current.call?{...current.call,state:'ringing'}:null,label:'Incoming audio call'}))}>Show incoming call</button></div><CallPanel view={view} elapsed={74} onAnswer={()=>setView(current=>({...current,incoming:false,connected:true,call:current.call?{...current.call,state:'connected',billedSeconds:60,remainingSeconds:1740}:null,label:'You’re connected'}))} onMute={()=>setView(current=>({...current,muted:!current.muted}))} onEnd={()=>setView(current=>({...current,incoming:false,connected:false,call:current.call?{...current.call,state:'ended'}:null,label:'Call ended. Your unused minutes stay in Wallet.'}))} onClose={()=>setView(current=>({...current,label:''}))} onPlay={()=>{}}/></Page>;
+}
 function Fixture() {
  const platform=usePlatform(), params=useSearchParams();
+ if(params.get('screen')==='call')return <CallDesignPreview/>;
  if(params.get('screen')==='chat-design')return <ChatDesignPreview/>;
  if(params.get('screen')==='portal')return <PortalWorkspacePreview/>;
  if(params.get('screen')==='activity')return <ActivityHarness conversation={params.get('conversation')||''}/>;

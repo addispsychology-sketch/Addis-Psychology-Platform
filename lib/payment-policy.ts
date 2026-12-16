@@ -2,7 +2,7 @@ import { TEXT_RATE, VOICE_MINUTE_RATE } from './commerce';
 export const TERMS_VERSION = '2026-10-03.2';
 export const PAYMENT_DESTINATIONS = { telebirr: '0990171738', cbe: '1000605180519' } as const;
 export const PAYEE = 'Dawit Aynalem';
-export const PACKAGE_PRINCIPAL = { text: 100 * TEXT_RATE * 100, voice: 60 * VOICE_MINUTE_RATE * 100, comprehensive: (250 * TEXT_RATE + 15 * VOICE_MINUTE_RATE) * 100, combined: (100 * TEXT_RATE + 60 * VOICE_MINUTE_RATE) * 100 } as const;
+export const PACKAGE_PRINCIPAL = { text: 100 * TEXT_RATE * 100, voice: 60 * VOICE_MINUTE_RATE * 100, comprehensive: (250 * TEXT_RATE + 15 * VOICE_MINUTE_RATE) * 100, combined: (100 * TEXT_RATE + 60 * VOICE_MINUTE_RATE) * 100,live30:90000,live60:165000 } as const;
 export function birrCents(value: unknown) {
  const text = String(value ?? '');
  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(text)) throw new Error('Enter an amount with at most two decimal places.');
@@ -12,7 +12,8 @@ export function birrCents(value: unknown) {
  return cents;
 }
 export const serviceFee = (cents: number) => Math.ceil(cents * 5 / 100);
-export function refundableCents(lot: { principal_cents: number; texts: number; voice_seconds: number; initial_texts: number; initial_voice_seconds: number }) {
+export function refundableCents(lot: { principal_cents: number; texts: number; voice_seconds: number; initial_texts: number; initial_voice_seconds: number;live_seconds?:number;initial_live_seconds?:number }) {
+ if(lot.initial_live_seconds)return Math.floor(lot.principal_cents*Number(lot.live_seconds||0)/lot.initial_live_seconds);
  // Keep the purchase-time allocation for older lots; never revalue paid credits.
  const current = lot.principal_cents * 60 === lot.initial_texts * TEXT_RATE * 6000 + lot.initial_voice_seconds * VOICE_MINUTE_RATE * 100;
  const textWeight=current?TEXT_RATE*6000:9000,voiceWeight=current?VOICE_MINUTE_RATE*100:700;

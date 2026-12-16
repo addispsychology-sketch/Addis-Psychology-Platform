@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import {testLiveCallBalances} from './live-call-db.mjs';
 
 test('migration enforces participant access, sender identity, and approval privileges', async () => {
   const db = new PGlite();
@@ -24,6 +25,7 @@ test('migration enforces participant access, sender identity, and approval privi
       create table realtime.messages(id bigint, extension text);
       alter table realtime.messages enable row level security;
       create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
+      create function realtime.send(payload jsonb,event text,topic text,private boolean default true) returns void language sql as $$ select $$;
       grant usage on schema public, auth, realtime to anon, authenticated, service_role;
       grant select, insert on realtime.messages to authenticated;
       create publication supabase_realtime;
@@ -35,6 +37,7 @@ test('migration enforces participant access, sender identity, and approval privi
       const sql=readFileSync(new URL(file,migrations),'utf8').replace(/^create extension if not exists pg_(cron|net).*;$/gm,'');
       await db.exec(sql);
     }
+    await testLiveCallBalances(db);
     assert.equal((await db.query("select schedule from cron.job where jobname = 'addis-notification-delivery'")).rows[0].schedule, '*/5 * * * *');
     assert.equal((await db.query("select count(*)::int as count from cron.job_run_details where end_time < now() - interval '1 day'")).rows[0].count, 0);
     assert.equal((await db.query("select count(*)::int as count from cron.job_run_details")).rows[0].count, 1);

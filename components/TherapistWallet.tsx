@@ -5,7 +5,7 @@ import {authenticatedFetch} from '@/lib/supabase';
 import {moneyCents} from '@/lib/payment-policy';
 import {formatVoiceTime} from '@/lib/commerce';
 
-type Earnings={conversation_id:string;verified_gross_cents:number|null;pending_gross_cents:number|null;unpaid_gross_cents:number|null;text_count:number|null;voice_seconds:number|null};
+type Earnings={conversation_id:string;verified_gross_cents:number|null;pending_gross_cents:number|null;unpaid_gross_cents:number|null;text_count:number|null;voice_seconds:number|null;live_seconds?:number|null};
 type Cashout={id:string;amount_cents:number;status:string;method:string;transfer_reference?:string};
 type Wallet={earned:number;available:number;pending:number;unpaid:number;paid:number;reserved:number};
 type Snapshot={wallet:Wallet;conversations:Earnings[];cashouts:Cashout[]};
@@ -15,6 +15,8 @@ export function ConversationEarnings({conversation,latest}:{conversation:string;
  const [open,setOpen]=useState(false);
  const [result,setResult]=useState<{id:string;earnings:Earnings|null}|null>(null);
  const [error,setError]=useState('');
+ const [callRevision,setCallRevision]=useState(0);
+ useEffect(()=>{const refresh=()=>setCallRevision(value=>value+1);window.addEventListener('addis-call-ended',refresh);return()=>window.removeEventListener('addis-call-ended',refresh);},[]);
  useEffect(()=>{
   if(!open||!conversation) return;
   const controller=new AbortController();
@@ -26,7 +28,7 @@ export function ConversationEarnings({conversation,latest}:{conversation:string;
    });
   },450);
   return ()=>{clearTimeout(timer);controller.abort();};
- },[conversation,latest,open]);
+ },[conversation,latest,open,callRevision]);
  const earnings=result?.id===conversation?result.earnings:null;
  return <details className="thread-earnings" onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>Earnings in this chat</summary>
@@ -57,7 +59,7 @@ export default function TherapistWallet({canCashOut}:{canCashOut:boolean}){
  },[]);
  const wallet=data?.wallet;
  return <section className="earnings-workspace" aria-labelledby="therapist-wallet-heading">
-  <header><div><h1 id="therapist-wallet-heading">Your earnings</h1><p>You earn 75% of the value of the texts and voice notes clients send in your conversations. Voice notes are billed by recorded duration.</p></div>
+  <header><div><h1 id="therapist-wallet-heading">Your earnings</h1><p>You earn 75% of the value of client texts, recorded voice notes, and connected live audio time. Live audio uses its own package balance. Earnings become available after payment verification.</p></div>
    <button type="button" className="outline" onClick={()=>void refresh()}>Refresh</button></header>
   {!wallet&&!notice&&<p role="status">Loading wallet…</p>}
   {wallet&&<>
@@ -91,6 +93,7 @@ export default function TherapistWallet({canCashOut}:{canCashOut:boolean}){
     <li key={line.conversation_id}>
      <a href={'/portal?conversation='+encodeURIComponent(line.conversation_id)}>Open conversation</a>
      <span>{Number(line.text_count||0)} texts · {formatVoiceTime(Number(line.voice_seconds||0))} voice</span>
+     {!!line.live_seconds&&<span>{formatVoiceTime(Number(line.live_seconds))} live audio</span>}
      <strong>{share(line.verified_gross_cents)}</strong>
      {Number(line.pending_gross_cents||0)>0&&<span>{share(line.pending_gross_cents)} in review</span>}
     </li>)}</ul>:<p>Earnings will appear as clients send messages.</p>}

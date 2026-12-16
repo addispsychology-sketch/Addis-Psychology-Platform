@@ -5,18 +5,26 @@ import { usePageVisible } from './usePageVisible';
 import { subscribePrivate } from './realtime-lifecycle';
 
 export type PaymentRow={id:string;kind:string;principal_cents:number;fee_cents:number;debt_component_cents:number;method:string;reference:string;status:string;provisional?:boolean;created_at:string};
-export type CreditLot={id:string;payment_id:string;texts:number;voice_seconds:number;principal_cents:number;initial_texts:number;initial_voice_seconds:number};
+export type CreditLot={id:string;payment_id:string;texts:number;voice_seconds:number;principal_cents:number;initial_texts:number;initial_voice_seconds:number;live_seconds?:number;initial_live_seconds?:number};
 export type RefundRow={id:string;amount_cents:number;status:string;due_at:string;transfer_reference?:string};
 export type WalletData={wallets:{available_cents:number;debt_cents:number}[];credit_lots:CreditLot[];payment_requests:PaymentRow[];session_funds:{appointment_id:string;amount_cents:number;status:string}[];refund_requests:RefundRow[];wallet_ledger:{id:number;kind:string;amount_cents:number;created_at:string}[];terms_acceptances:{audience:string;version:string}[]};
 
-const columns={wallets:'available_cents,debt_cents',credit_lots:'id,payment_id,texts,voice_seconds,principal_cents,initial_texts,initial_voice_seconds',payment_requests:'id,kind,principal_cents,fee_cents,debt_component_cents,method,reference,status,provisional,created_at',session_funds:'appointment_id,amount_cents,status',refund_requests:'id,amount_cents,status,due_at,transfer_reference',wallet_ledger:'id,kind,amount_cents,created_at',terms_acceptances:'audience,version'};
+const columns={wallets:'available_cents,debt_cents',credit_lots:'id,payment_id,texts,voice_seconds,principal_cents,initial_texts,initial_voice_seconds,live_seconds,initial_live_seconds',payment_requests:'id,kind,principal_cents,fee_cents,debt_component_cents,method,reference,status,provisional,created_at',session_funds:'appointment_id,amount_cents,status',refund_requests:'id,amount_cents,status,due_at,transfer_reference',wallet_ledger:'id,kind,amount_cents,created_at',terms_acceptances:'audience,version'};
 type TableName = keyof typeof columns;
 
-function walletRows(db: NonNullable<ReturnType<typeof getSupabase>>, table: TableName, userId:string){
- const query=db.from(table).select(columns[table]).eq('user_id',userId);
- if(table==='credit_lots') return query.or('texts.gt.0,voice_seconds.gt.0');
- if(table==='payment_requests'||table==='wallet_ledger') return query.order('created_at',{ascending:false}).limit(50);
- return query.limit(50);
+let liveColumnsAvailable=true;
+export async function walletRows(db: NonNullable<ReturnType<typeof getSupabase>>, table: TableName, userId:string):Promise<{data:unknown[]|null;error:{code:string;message:string}|null}>{
+ const selected=table==='credit_lots'&&!liveColumnsAvailable?columns[table].replace(',live_seconds,initial_live_seconds',''):columns[table];
+ let query=db.from(table).select(selected).eq('user_id',userId);
+ if(table==='credit_lots')query=query.or('texts.gt.0,voice_seconds.gt.0'+(liveColumnsAvailable?',live_seconds.gt.0':''));
+ if(table==='payment_requests'||table==='wallet_ledger')query=query.order('created_at',{ascending:false});
+ const result=await query.limit(50);
+ // A staged release must keep existing balances readable before the additive
+ // live-audio migration arrives. Authentication and other failures stay errors.
+ if(table==='credit_lots'&&liveColumnsAvailable&&result.error?.code==='42703'){
+  liveColumnsAvailable=false;return walletRows(db,table,userId);
+ }
+ return result;
 }
 
 export function useWallet(userId:string|null){
