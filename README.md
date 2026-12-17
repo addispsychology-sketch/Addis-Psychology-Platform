@@ -6,6 +6,12 @@ Next.js application with Supabase authentication and private messaging, direct C
 
 The technical connection checklist is [deployment/CONNECTIONS.md](deployment/CONNECTIONS.md). [SETUP.md](SETUP.md) remains available as a detailed manual alternative.
 
+The Firebase web SDK is available alongside Supabase. See [Firebase setup](docs/firebase.md) for its project connection and public environment variables.
+
+Android app source and its remaining build/device verification steps are in
+[mobile/README.md](mobile/README.md). The owner selected source-only preparation;
+no Android SDK license has been accepted and no APK/AAB has been produced.
+
 ```powershell
 npm install
 Copy-Item .env.example .env.local

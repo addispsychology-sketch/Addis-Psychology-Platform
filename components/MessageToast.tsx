@@ -4,6 +4,7 @@ import { usePlatform } from './Platform';
 import { MessageCircle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
+import {uiSounds} from '@/lib/ui-sounds';
 
 export default function MessageToast() {
   const {messages,messagesReady,ownTherapistId,t,userId,people,viewedConversation}=usePlatform();
@@ -21,6 +22,7 @@ export default function MessageToast() {
       seen.current.add(m.id);
       const incoming=ownTherapistId?m.from==='client':m.from==='therapist';
       if(!incoming || (document.visibilityState==='visible' && m.conversationId===viewedConversation)) continue;
+      if(Date.now()-Date.parse(m.at)<30000)uiSounds.notify('message',m.id);
       if(timer.current) clearTimeout(timer.current);
       setTimeout(()=>setToast({id:m.id,name:ownTherapistId?t('A client','ደንበኛ'):people.find(p=>p.id===m.therapist)?.name||t('Your therapist','ባለሙያዎ'),voice:Boolean(m.audio),url:ownTherapistId?`/portal?conversation=${m.conversationId}`:`/chat?therapist=${m.therapist}`}),0);
       timer.current=setTimeout(()=>setToast(null),8000);

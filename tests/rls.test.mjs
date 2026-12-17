@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import {testLiveCallBalances} from './live-call-db.mjs';
+import {testAndroidPush} from './mobile-db.mjs';
 
 test('migration enforces participant access, sender identity, and approval privileges', async () => {
   const db = new PGlite();
@@ -38,6 +39,7 @@ test('migration enforces participant access, sender identity, and approval privi
       await db.exec(sql);
     }
     await testLiveCallBalances(db);
+    await testAndroidPush(db);
     assert.equal((await db.query("select schedule from cron.job where jobname = 'addis-notification-delivery'")).rows[0].schedule, '*/5 * * * *');
     assert.equal((await db.query("select count(*)::int as count from cron.job_run_details where end_time < now() - interval '1 day'")).rows[0].count, 0);
     assert.equal((await db.query("select count(*)::int as count from cron.job_run_details")).rows[0].count, 1);

@@ -1,4 +1,5 @@
 'use client';
+import SoundSettings from './SoundSettings';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -512,6 +513,7 @@ export default function AccountPanel() {
         )}
 
         {telegramUrl && <p className="account-notice" role="status">In Telegram, press Start and open “Approve website sign-in”, then return here. <a href={telegramUrl} target="_blank" rel="noopener noreferrer">Open Telegram →</a></p>}
+        <SoundSettings />
         {notice && <p className="account-notice" role="status">{notice}</p>}
       </div>
     </section>

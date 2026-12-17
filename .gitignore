@@ -47,3 +47,13 @@ supabase/.temp/
 
 # Local development output
 .local-dev.log
+.local-tools/
+artifacts/
+**/google-services.json
+**/*.jks
+**/*.keystore
+
+# Firebase CLI local state and logs
+.firebase/
+firebase-debug*.log
+**/GoogleService-Info.plist

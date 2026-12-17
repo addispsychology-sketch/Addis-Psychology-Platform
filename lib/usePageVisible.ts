@@ -11,6 +11,7 @@ const publish = (next: boolean) => {
 };
 const changed = () => {
   clearTimeout(timer);
+  if(typeof window!=='undefined'&&window.addisNativeVisible===false){publish(false);return;}
   if (document.visibilityState === 'visible') publish(true);
   // Brief app switches keep their connection; abandoned tabs release it.
   else timer = setTimeout(() => publish(false), 30000);
@@ -19,12 +20,14 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   if (listeners.size === 1) {
     document.addEventListener('visibilitychange', changed);
+    if(typeof window!=='undefined')window.addEventListener('addis-native-visibility',changed);
     changed();
   }
   return () => {
     listeners.delete(listener);
     if (!listeners.size) {
       document.removeEventListener('visibilitychange', changed);
+      if(typeof window!=='undefined')window.removeEventListener('addis-native-visibility',changed);
       clearTimeout(timer);
       visible = true;
     }

@@ -9,8 +9,10 @@ import {callTime} from '@/lib/live-audio';
 import {useCallAvailability} from '@/lib/useCallAvailability';
 import {usePageVisible} from '@/lib/usePageVisible';
 import './live-audio.css';
+import {uiSounds} from '@/lib/ui-sounds';
+import {nativeApp,notifyNative} from '@/lib/native-app';
 
-export function requestCall(conversation:string){window.dispatchEvent(new CustomEvent('addis-call',{detail:conversation}));}
+export function requestCall(conversation:string){if(nativeApp()){notifyNative({type:'call',conversation});return;}window.dispatchEvent(new CustomEvent('addis-call',{detail:conversation}));}
 const initial:CallView={call:null,label:'',incoming:false,connected:false,muted:false,needsPlayback:false};
 export default function AudioCalls({userId,onFinished}:{userId:string|null;onFinished:()=>Promise<void>}){
  const [view,setView]=useState<CallView>(initial),[clock,setClock]=useState({id:'',seconds:0});
@@ -19,7 +21,7 @@ export default function AudioCalls({userId,onFinished}:{userId:string|null;onFin
  const visible=usePageVisible();
  useEffect(()=>{finishRef.current=onFinished;},[onFinished]);
  useEffect(()=>{
-  const db=getSupabase();if(!userId||!db||available!==true)return;
+  const db=getSupabase();if(!userId||!db||available!==true||nativeApp())return;
   let alive=true;
   const session=new LiveCallSession({db,user:userId,request:(path,init)=>authenticatedFetch(path,{...init,signal:AbortSignal.timeout(12000)}),
    media:()=>{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone access is unavailable here. Open this conversation in your browser to call.');return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});},
@@ -34,6 +36,8 @@ export default function AudioCalls({userId,onFinished}:{userId:string|null;onFin
  },[userId,available]);
  useEffect(()=>{manager.current?.setVisible(visible);},[visible,available,userId]);
  const id=view.call?.id;
+ useEffect(()=>{const call=view.call;uiSounds.call(call?{id:call.id,phase:call.state==='ended'?'ended':view.incoming?'incoming':view.connected?'connected':call.caller===userId&&call.state!=='connected'?'outgoing':'connecting'}:null);},[view.call,view.incoming,view.connected,userId]);
+ useEffect(()=>()=>uiSounds.call(null),[]);
  useEffect(()=>{if(!view.connected||!id)return;const timer=setInterval(()=>setClock(value=>({id,seconds:value.id===id?value.seconds+1:1})),1000);return()=>clearInterval(timer);},[view.connected,id]);
  return <><audio ref={audio} autoPlay playsInline/><CallPanel view={view} clientSide={view.call?.client===userId} elapsed={clock.id===id?clock.seconds:0} onAnswer={()=>void manager.current?.answer()} onEnd={()=>void manager.current?.end(view.incoming?'Call declined. No minutes used.':undefined)} onMute={()=>manager.current?.mute()} onClose={()=>setView(initial)} onPlay={()=>void audio.current?.play().then(()=>manager.current?.playbackSucceeded())}/></>;
 }

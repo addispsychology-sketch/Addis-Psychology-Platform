@@ -2,6 +2,9 @@
 .git
 node_modules
 .next
+mobile
+.local-tools
+artifacts
 check_db.js
 run_sql.js
 scripts/verify-chat-live.mjs

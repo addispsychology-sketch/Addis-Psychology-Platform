@@ -6,6 +6,7 @@ import { renderAppointmentEmail, renderNewMessageEmail, renderPracticeApplicatio
 import { PROOF_BUCKET } from '@/lib/payment-proof';
 import { moneyCents } from '@/lib/payment-policy';
 import { SUPPORT_RECEIPT_BUCKET } from '@/lib/telegram-support-policy';
+import {deliverMobilePush} from './mobile-push';
 
 export async function deliverNotifications() {
   const db = serviceDb();
@@ -23,9 +24,13 @@ export async function deliverNotifications() {
         if(job.recipient && !applicationJob) {
           const {data:prefs,error:prefsError}=await db.from('account_preferences').select('*').eq('user_id',job.recipient).maybeSingle();
           if(prefsError) throw new Error('Preferences unavailable');
-          skip=job.channel==='telegram'?prefs?.telegram_notifications===false:prefs?.email_notifications===false;
+          skip=job.channel==='telegram'?prefs?.telegram_notifications===false:job.channel==='email'?prefs?.email_notifications===false:false;
         }
-        if(job.kind==='message' && job.recipient && job.conversation_id) {
+        if(job.kind==='message' && job.channel==='fcm' && job.recipient && job.conversation_id){
+          const {data:read,error}=await db.from('conversation_reads').select('read_at').eq('user_id',job.recipient).eq('conversation_id',job.conversation_id).maybeSingle();
+          if(error)throw new Error('Read status unavailable.');if(read?.read_at&&job.message_at&&Date.parse(read.read_at)>=Date.parse(job.message_at))skip=true;
+        }
+        if(job.kind==='message' && job.channel!=='fcm' && job.recipient && job.conversation_id) {
           const [activity,read,recent]=await Promise.all([
             db.from('user_activity').select('last_seen_at').eq('user_id',job.recipient).maybeSingle(),
             db.from('conversation_reads').select('read_at').eq('user_id',job.recipient).eq('conversation_id',job.conversation_id).maybeSingle(),
@@ -38,6 +43,7 @@ export async function deliverNotifications() {
           if(jobs.some((other:{id:number;recipient:string|null;conversation_id:string|null;kind:string})=>other.id<job.id && other.kind==='message' && other.recipient===job.recipient && other.conversation_id===job.conversation_id)) skip=true;
         }
         let summary = job.summary;
+        if(!skip&&job.channel==='fcm')await deliverMobilePush(job);
         if (job.appointment_id) {
           const { data: a, error: appointmentError } = await db.from('appointments').select('status,starts_at,source_telegram_id').eq('id', job.appointment_id).single();
           if (appointmentError) throw new Error('Appointment unavailable');

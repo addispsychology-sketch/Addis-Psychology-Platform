@@ -8,19 +8,21 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-isolation=none tests/checkout.test.mjs tests/domain.test.mjs tests/rls.test.mjs tests/deployment.test.mjs tests/telegram.test.mjs tests/booking.test.mjs tests/usage-auth.test.mjs tests/tour.test.mjs tests/assessments.test.mjs tests/calls.test.mjs tests/chat-scroll.test.mjs tests/message-formatting.test.mjs tests/message-experience.test.mjs",
+    "test": "node --test --test-isolation=none tests/checkout.test.mjs tests/domain.test.mjs tests/rls.test.mjs tests/deployment.test.mjs tests/telegram.test.mjs tests/booking.test.mjs tests/usage-auth.test.mjs tests/tour.test.mjs tests/assessments.test.mjs tests/calls.test.mjs tests/chat-scroll.test.mjs tests/message-formatting.test.mjs tests/message-experience.test.mjs tests/sounds.test.mjs tests/mobile.test.mjs",
     "setup:messaging": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.integration.local scripts/setup-messaging.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1145.0",
     "@aws-sdk/s3-request-presigner": "^3.1145.0",
     "@supabase/supabase-js": "^2.117.2",
+    "firebase": "^13.5.1",
+    "firebase-admin": "14.7.0",
     "framer-motion": "^13.4.6",
     "jose": "6.2.12",
     "lucide-react": "^1.48.0",
     "mediainfo.js": "0.3.8",
-    "next": "16.3.7",
-    "nodemailer": "10.0.13",
+    "next": "16.5.3",
+    "nodemailer": "10.6.7",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -34,7 +36,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.7",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

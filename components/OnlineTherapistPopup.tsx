@@ -9,6 +9,7 @@ import { Photo } from './Shell';
 import { motion, AnimatePresence } from 'framer-motion';
 import {ArrowUpRight,Languages,MessageCircle,X} from 'lucide-react';
 import './care-modern.css';
+import {uiSounds} from '@/lib/ui-sounds';
 
 export default function OnlineTherapistPopup() {
   const pathname = usePathname();
@@ -37,7 +38,9 @@ export default function OnlineTherapistPopup() {
     return () => clearTimeout(timer);
   }, [pathname]);
 
-  if (ownTherapistId || ['/chat','/portal','/admin','/register'].includes(pathname) || !availableTherapist) {
+  const canShow=!ownTherapistId&&!['/chat','/portal','/admin','/register'].includes(pathname)&&!pathname.startsWith('/admin')&&!!availableTherapist;
+  useEffect(()=>{if(canShow&&visible&&!minimized)uiSounds.notify('popup',String(Math.floor(Date.now()/300000)));},[canShow,visible,minimized]);
+  if (!canShow || !availableTherapist) {
     return null;
   }
 
