@@ -2,7 +2,7 @@
 .git
 node_modules
 .next
-mobile
+/mobile/
 .local-tools
 artifacts
 check_db.js
