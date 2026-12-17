@@ -80,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .from("practitioners")
       .select("id")
       .eq("user_id", userId)
+      .eq("approved", true)
       .maybeSingle()
       .then(({ data }) => {
         if (alive) setRole({ user: userId, id: data?.id ?? null });
