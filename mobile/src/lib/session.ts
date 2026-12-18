@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import Native from "../../modules/addis-native";
+import * as SecureStore from "expo-secure-store";
+import { SESSION_KEY, sessionStorage } from "./session-storage";
 export const API =
   process.env.EXPO_PUBLIC_API_URL ||
   "https://addis-psychology-platform.vercel.app";
@@ -7,12 +9,8 @@ export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
 export const PUBLIC_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY || "";
 export const supabase = createClient(SUPABASE_URL, PUBLIC_KEY, {
   auth: {
-    storageKey: "addis-mobile-session",
-    storage: {
-      getItem: () => Native.getSession(),
-      setItem: (_key, value) => Native.setSession(value),
-      removeItem: () => Native.setSession(null),
-    },
+    storageKey: SESSION_KEY,
+    storage: sessionStorage(Native, SecureStore),
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

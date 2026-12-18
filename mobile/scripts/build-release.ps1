@@ -7,6 +7,8 @@ $ErrorActionPreference='Stop'
 $mobile=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $repository=[IO.Path]::GetFullPath((Join-Path $mobile '..'))
 $cache=Join-Path $repository '.local-tools'
+$releaseVersion=(& node -e "process.stdout.write(require(process.argv[1]).version)" (Join-Path $mobile 'app.config.js')).Trim()
+if($releaseVersion -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid Android release version.'}
 if(-not $SigningCredentials){$SigningCredentials=Join-Path $cache 'signing/credentials.json'}
 if(-not $Sdk){$Sdk=if($env:ANDROID_HOME){$env:ANDROID_HOME}else{Join-Path $cache 'android-sdk'}}
 if(-not (Test-Path -LiteralPath $SigningCredentials)){throw 'Private signing credentials are required. See mobile/README.md.'}
@@ -37,8 +39,8 @@ try{
  $certificate=Join-Path $artifacts 'signing-certificate.der'
  & (Join-Path $java 'bin/keytool.exe') -exportcert -keystore $signing.keystore -storepass:env ADDIS_ANDROID_KEYSTORE_PASSWORD -alias 'addis-psychology' -file $certificate
  if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $certificate -Algorithm SHA256).Hash.ToLowerInvariant() -ne $actual){throw 'APK signer does not match the private release keystore.'}
- $destination=Join-Path $artifacts 'Addis-Psychology-1.0.0.apk';Copy-Item -LiteralPath $built -Destination $destination
- $metadata=[ordered]@{apk=[IO.Path]::GetFileName($destination);package='com.addispsychology.app';architecture=$Architecture;signatureVerified=$true;certificateSha256=$actual;apkSha256=(Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant();bytes=(Get-Item -LiteralPath $destination).Length;builtAt=(Get-Date).ToUniversalTime().ToString('o')}
+ $destination=Join-Path $artifacts "Addis-Psychology-$releaseVersion.apk";Copy-Item -LiteralPath $built -Destination $destination
+ $metadata=[ordered]@{apk=[IO.Path]::GetFileName($destination);package='com.addispsychology.app';version=$releaseVersion;architecture=$Architecture;signatureVerified=$true;certificateSha256=$actual;apkSha256=(Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant();bytes=(Get-Item -LiteralPath $destination).Length;builtAt=(Get-Date).ToUniversalTime().ToString('o')}
  $metadata | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $artifacts 'release.json')
  $metadata | ConvertTo-Json
 }finally{foreach($key in $keys){[Environment]::SetEnvironmentVariable($key,$previous[$key],'Process')}}

@@ -18,6 +18,15 @@ function database(tables={}){
 const apiError=error=>Response.json({error:error.message},{status:error.message==='Unauthorized'?401:400});
 const post=(path,body)=>new Request('https://example.com/api/mobile/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 
+test('Supabase auxiliary storage cannot replace or erase the encrypted Android session',async()=>{
+ const {sessionStorage,SESSION_KEY}=load('mobile/src/lib/session-storage.ts',{});let current='signed-in-session',cleared=0;const auxiliary=new Map();
+ const store=sessionStorage({getSession:async()=>current,setSession:async value=>{current=value;if(value===null)cleared++;}},{getItemAsync:async key=>auxiliary.get(key)??null,setItemAsync:async(key,value)=>{auxiliary.set(key,value);},deleteItemAsync:async key=>{auxiliary.delete(key);}});
+ const verifier=SESSION_KEY+'-flow-aBcDeFgH-code-verifier';await store.setItem(verifier,'private-verifier');await store.setItem(SESSION_KEY+'-user','user-metadata');
+ assert.equal(await store.getItem(SESSION_KEY),'signed-in-session');assert.equal(await store.getItem(verifier),'private-verifier');assert.equal(await store.getItem(SESSION_KEY+'-missing'),null);
+ await store.removeItem(verifier);await store.removeItem(SESSION_KEY+'-user');assert.equal(current,'signed-in-session');assert.equal(cleared,0,'metadata cleanup must not sign the user out');
+ await store.setItem(SESSION_KEY,'refreshed-session');assert.equal(current,'refreshed-session');await store.removeItem(SESSION_KEY);assert.equal(current,null);assert.equal(cleared,1);
+});
+
 test('device registration binds the verified account, validates input, and deletes only its own device',async()=>{
  const id=randomUUID(),db=database({push_devices:[{id,user_id:'other',token:'other-token'}]});const calls=[];let signedIn=true;
  db.rpc=async(name,input)=>{calls.push({name,input});return {error:null};};

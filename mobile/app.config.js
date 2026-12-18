@@ -5,13 +5,14 @@ const firebase = fs.existsSync(path.join(__dirname, "google-services.json"));
 module.exports = {
   name: "Addis Psychology",
   slug: "addis-psychology",
-  version: "1.0.0",
+  version: "1.0.1",
   scheme: "addispsychology",
   platforms: ["android"],
   orientation: "portrait",
   userInterfaceStyle: "dark",
   icon: "./assets/addis-launcher.png",
   android: {
+    versionCode: 2,
     package: "com.addispsychology.app",
     allowBackup: false,
     ...(firebase ? { googleServicesFile: "./google-services.json" } : {}),

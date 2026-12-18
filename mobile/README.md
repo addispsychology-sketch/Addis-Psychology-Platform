@@ -66,9 +66,12 @@ builder is described below. Both paths require the applicable SDK licenses.
 
 Requires Node dependencies, JDK 17, Android SDK platform/build tools required by
 the generated project, NDK 27.1.12297006 and CMake 3.22.1. Generate native folders
-with `npx expo prebuild --platform android --no-install`; do not edit generated
+with `npx expo prebuild --platform android --no-install --no-clean`; do not edit generated
 Android files. Firebase configuration and public mobile environment variables
 must be supplied before prebuild.
+SDK 58 recreates native folders by default. `--no-clean` preserves local build
+caches when applying config/version updates; use a clean prebuild deliberately
+when changing native dependencies or investigating generated-project drift.
 
 Run `./scripts/build-release.ps1` from PowerShell. It uses the repository's
 ignored `.local-tools` JDK, SDK and Gradle 9.4.1 when available; `JAVA_HOME`,
@@ -87,7 +90,7 @@ or the SDK. Use one consistent, real workspace path throughout a build.
 
 The default APK includes `arm64-v8a` and `x86_64`, for Android 9 or newer.
 The builder verifies the APK signature against the release keystore and writes
-`artifacts/android/Addis-Psychology-1.0.0.apk`, its public signing certificate,
+`artifacts/android/Addis-Psychology-<version>.apk`, its public signing certificate,
 and `release.json` containing checksums and ABI information. These generated
 artifacts are ignored by Git. Keep a separate private backup of the signing key
 and password; losing them prevents compatible updates to installed APKs.
@@ -99,6 +102,16 @@ Enable private alerts in the app, grant microphone permission when calling, and
 allow microphone access in Windows/BlueStacks. The Android instance must be
 running to receive notifications. Closing BlueStacks itself is different from
 closing the Android app; it stops the entire virtual phone.
+
+Version 1.0.1 was installed over 1.0.0 on BlueStacks Pie64 (Android 9).
+Two launches reached the sign-in screen without the previous fatal startup
+exception. Room's generated WorkManager database constructor is explicitly kept
+in optimized releases, along with the token-registration worker constructor.
+Supabase auxiliary keys use separate encrypted storage; their removal cannot
+erase the main native session. The storage regression test covers that behavior.
+The emulator reported outdated Google Play services, which must be updated for
+FCM testing. Phone, authenticated-session and two-device call checks remain part
+of the acceptance checklist below unless recorded separately in release artifacts.
 
 ## Required acceptance tests before distributing an APK
 
