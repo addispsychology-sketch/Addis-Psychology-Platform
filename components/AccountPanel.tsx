@@ -9,6 +9,7 @@ import { normalizePhone } from '@/lib/booking-validation';
 import { telegramSignIn } from '@/lib/telegram-client';
 import TermsConsent from './TermsConsent';
 import { TERMS_VERSION } from '@/lib/payment-policy';
+import {requestNativeSignOut} from '@/lib/native-app';
 import { usePlatform } from './Platform';
 
 export default function AccountPanel() {
@@ -506,7 +507,7 @@ export default function AccountPanel() {
               </fieldset>
               <button className="solid account-submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'} <ArrowRight size={17} /></button>
             </form>
-            </details><button className="account-text-button" onClick={() => void perform(async () => { await getSupabase()?.auth.signOut(); setPassword(''); setNotice('You’re signed out.'); })}>
+            </details><button className="account-text-button" onClick={() => void perform(async () => { if(requestNativeSignOut())return; await getSupabase()?.auth.signOut(); setPassword(''); setNotice('You’re signed out.'); })}>
               Sign out
             </button>
           </>

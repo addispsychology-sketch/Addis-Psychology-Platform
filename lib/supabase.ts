@@ -2,6 +2,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 let client: SupabaseClient | undefined;
 let publicClient: SupabaseClient | undefined;
+export function getSupabaseStorageKey(){
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
+ return url?'sb-'+new URL(url).hostname.split('.')[0]+'-auth-token':undefined;
+}
 export function getPublicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
