@@ -32,7 +32,7 @@ try{
  $tools=Get-ChildItem (Join-Path $Sdk 'build-tools') -Directory | Where-Object Name -match '^\d+\.\d+\.\d+$' | Sort-Object {[version]$_.Name} -Descending | Select-Object -First 1
  $verified=& (Join-Path $tools.FullName 'apksigner.bat') verify --verbose --print-certs $built
  if($LASTEXITCODE -ne 0){throw 'APK signature verification failed.'}
- $actual=([regex]::Match(($verified -join "`n"),'Signer #1 certificate SHA-256 digest:\s*([a-fA-F0-9]+)')).Groups[1].Value.ToLowerInvariant()
+ $actual=([regex]::Match(($verified -join "`n"),'(?m)^(?:Signer #1|V[0-9.]+ Signer):? certificate SHA-256 digest:\s*([a-fA-F0-9]+)')).Groups[1].Value.ToLowerInvariant()
  $artifacts=Join-Path $repository 'artifacts/android';New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
  $certificate=Join-Path $artifacts 'signing-certificate.der'
  & (Join-Path $java 'bin/keytool.exe') -exportcert -keystore $signing.keystore -storepass:env ADDIS_ANDROID_KEYSTORE_PASSWORD -alias 'addis-psychology' -file $certificate
