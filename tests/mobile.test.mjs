@@ -67,3 +67,14 @@ test('native backgrounding immediately pauses browser subscriptions without wait
  const {usePageVisible}=load('lib/usePageVisible.ts',{react:{useSyncExternalStore(sub,get){subscribe=sub;snapshot=get;return get();}}},{window:browser,document,setTimeout:()=>++scheduled,clearTimeout:()=>{}});
  assert.equal(usePageVisible(),true);const close=subscribe(()=>{});browser.addisNativeVisible=false;browser.dispatchEvent(new Event('addis-native-visibility'));assert.equal(snapshot(),false);assert.equal(scheduled,0);browser.addisNativeVisible=true;browser.dispatchEvent(new Event('addis-native-visibility'));assert.equal(snapshot(),true);close();
 });
+
+test('native workspace handoff works after hydration, ignores duplicates and older sessions, and cleans up on exit',async()=>{
+ const window=new EventTarget(),notifications=[],cleanups=[];let current=null,subscribe,updates=0,unsubscribed=false;
+ const db={auth:{getSession:async()=>({data:{session:current}}),setSession:async value=>{updates++;current={...value,expires_at:200,user:{id:'client'}};subscribe('SIGNED_IN',current);return {error:null};},onAuthStateChange(fn){subscribe=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};}}};
+ const component=load('components/NativeAppBridge.tsx',{react:{useEffect(fn){cleanups.push(fn());}},'@/lib/supabase':{getSupabase:()=>db},'@/lib/native-app':{nativeApp:()=>true,notifyNative:value=>notifications.push(value)},'./Platform':{usePlatform:()=>({viewedConversation:'room'})}},{window}).default;
+ component();assert.ok(notifications.some(item=>item.type==='ready'),'native session is requested only after the listener is mounted');
+ const send=detail=>window.dispatchEvent(new CustomEvent('addis-native-session',{detail}));
+ send({access_token:'native-token',refresh_token:'native-refresh',expires_at:200,user:{id:'client'}});await new Promise(resolve=>setImmediate(resolve));assert.equal(updates,1);assert.ok(notifications.some(item=>item.type==='session'&&item.session.access_token==='native-token'));
+ send({access_token:'native-token',refresh_token:'native-refresh',expires_at:200,user:{id:'client'}});send({access_token:'old-web-token',refresh_token:'old-refresh',expires_at:100,user:{id:'client'}});await new Promise(resolve=>setImmediate(resolve));assert.equal(updates,1,'late startup events must not roll a refreshed session backwards');
+ subscribe('SIGNED_OUT',null);assert.ok(notifications.some(item=>item.type==='signedOut'));cleanups.reverse().forEach(fn=>fn?.());assert.equal(unsubscribed,true);send({access_token:'late-token',refresh_token:'late-refresh'});await new Promise(resolve=>setImmediate(resolve));assert.equal(updates,1);
+});
