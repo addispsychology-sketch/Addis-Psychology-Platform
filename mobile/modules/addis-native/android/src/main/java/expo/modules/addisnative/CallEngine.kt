@@ -9,6 +9,7 @@ import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
 import android.telecom.*
+import android.telecom.Connection
 import androidx.core.content.ContextCompat
 import okhttp3.*
 import org.json.JSONObject
@@ -34,6 +35,7 @@ class CallEngine private constructor(val context:Context){
  @Volatile private var muted=false
  private var socket:WebSocket?=null;private var socketReady=false;private var roomReady=false;private var sequence=0;private var roomRef="";private var inboxRef=""
  private val joins=mutableMapOf<String,String>()
+ private var finishedCallId=""
  private var socketPulse:ScheduledFuture<*>?=null;private var billing:ScheduledFuture<*>?=null;private var deadline:ScheduledFuture<*>?=null;private var restartDeadline:ScheduledFuture<*>?=null
  private var pc:PeerConnection?=null;private var factory:PeerConnectionFactory?=null;private var audioDevice:org.webrtc.audio.AudioDeviceModule?=null;private var audioSource:AudioSource?=null;private var audioTrack:AudioTrack?=null
  private val candidates=mutableListOf<IceCandidate>();private var pendingOffer:SessionDescription?=null;@Volatile private var starting=false;@Volatile private var cancelled=false;private var held=false;private var offered=false;private var answering=false;private var restarted=false;private var acceptedLocally=false
@@ -43,7 +45,19 @@ class CallEngine private constructor(val context:Context){
  init {try{telecom.registerPhoneAccount(PhoneAccount.builder(account,"Addis Psychology").setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED).setSupportedUriSchemes(listOf("addis")).build())}catch(_:Exception){}}
  fun view():JSONObject=JSONObject().put("call",call).put("label",label).put("incoming",incoming).put("connected",connected).put("muted",muted)
  private fun changed(){AddisNativeModule.emit("callState",mapOf("state" to view().toString()));main.post{AddisCallActivity.current?.render()}}
- private fun run(task:()->Unit){executor.execute{try{task()}catch(_:Exception){if(call!=null&&call?.optString("state")!="ended")finish("The call could not connect. Your unused minutes are safe.");else{label="Connection unavailable. Please retry.";changed()}}}
+ private fun run(task:()->Unit){
+  executor.execute {
+   try { task() }
+   catch(_:Exception){
+    if(call!=null&&call?.optString("state")!="ended"){
+     finish("The call could not connect. Your unused minutes are safe.")
+    }else{
+     label="Connection unavailable. Please retry."
+     changed()
+    }
+   }
+  }
+ }
  private fun active()=call!=null&&call?.optString("state")!="ended"
  private fun id()=call?.optString("id")?:""
  private fun me()=store.user()?:""
@@ -88,9 +102,9 @@ class CallEngine private constructor(val context:Context){
  fun messageTone(){if(!active())cue(ToneGenerator.TONE_PROP_BEEP)}
  private fun cue(tone:Int){main.post{try{val generator=ToneGenerator(AudioManager.STREAM_NOTIFICATION,25);generator.startTone(tone,160);main.postDelayed({generator.release()},300)}catch(_:Exception){}}}
  private fun service(mode:String){ContextCompat.startForegroundService(context,Intent(context,AddisCallService::class.java).putExtra("mode",mode))}
- private fun expire(){deadline?.cancel(false);val expires=try{java.time.Instant.parse(call!!.getString("expiresAt")).toEpochMilli()}catch(_:Exception){System.currentTimeMillis()+45000};deadline=executor.schedule({if(!connected)end()},(expires-System.currentTimeMillis()).coerceIn(1000,45000),TimeUnit.MILLISECONDS)}
+ private fun expire(){deadline?.cancel(false);val expires=try{java.time.OffsetDateTime.parse(call!!.getString("expiresAt")).toInstant().toEpochMilli()}catch(_:Exception){System.currentTimeMillis()+45000};deadline=executor.schedule({if(!connected)end()},(expires-System.currentTimeMillis()).coerceIn(1000,45000),TimeUnit.MILLISECONDS)}
  private fun finish(text:String){
-  val had=active();billing?.cancel(false);billing=null;deadline?.cancel(false);restartDeadline?.cancel(false)
+  val had=id().isNotEmpty()&&id()!=finishedCallId;if(had)finishedCallId=id();billing?.cancel(false);billing=null;deadline?.cancel(false);restartDeadline?.cancel(false)
   connected=false;held=false;incoming=false;answering=false;offered=false;acceptedLocally=false
   pc?.close();pc?.dispose();pc=null;audioTrack?.dispose();audioTrack=null;audioSource?.dispose();audioSource=null;factory?.dispose();factory=null;audioDevice?.release();audioDevice=null;candidates.clear();pendingOffer=null
   connection?.setDisconnected(DisconnectCause(DisconnectCause.LOCAL));connection?.destroy();connection=null

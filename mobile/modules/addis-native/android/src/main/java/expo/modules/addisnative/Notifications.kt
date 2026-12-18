@@ -28,7 +28,7 @@ object Notifications {
  fun activity(context:Context,answer:Boolean=false):PendingIntent=PendingIntent.getActivity(context,if(answer)22 else 21,Intent(context,AddisCallActivity::class.java).putExtra("answer",answer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
  fun call(context:Context,incoming:Boolean,preparing:Boolean=false):Notification {
   channels(context);val end=PendingIntent.getService(context,23,Intent(context,AddisCallService::class.java).putExtra("action","end"),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-  val builder=NotificationCompat.Builder(context,if(incoming)"addis_calls_v1"else"addis_ongoing_calls").setSmallIcon(android.R.drawable.sym_call_incoming).setContentTitle("Addis Psychology").setContentText(if(preparing)"Checking a private call…"else if(incoming)"Incoming private call"else"Private audio call").setContentIntent(activity(context)).setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+  val builder=NotificationCompat.Builder(context,if(incoming)"addis_calls_v1"else"addis_ongoing_calls").setSmallIcon(R.drawable.addis_notification).setContentTitle("Addis Psychology").setContentText(if(preparing)"Checking a private call…"else if(incoming)"Incoming private call"else"Private audio call").setContentIntent(activity(context)).setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
   if(!preparing){val person=Person.Builder().setName("Private call").setImportant(true).build();builder.setStyle(if(incoming)NotificationCompat.CallStyle.forIncomingCall(person,end,activity(context,true))else NotificationCompat.CallStyle.forOngoingCall(person,end))}
   if(incoming&&(Build.VERSION.SDK_INT<34||context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()))builder.setFullScreenIntent(activity(context),true)
   return builder.build().apply{if(incoming)flags=flags or Notification.FLAG_INSISTENT}
@@ -41,8 +41,8 @@ object Notifications {
   channels(context);val path=if(conversation!=null)"/native/chat/$conversation"else data["path"]?:"/chat"
   val launch=context.packageManager.getLaunchIntentForPackage(context.packageName)!!.putExtra("addis_path",path).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
   val number=(data["eventId"]?:"message").hashCode();val pending=PendingIntent.getActivity(context,number,launch,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-  val publicVersion=NotificationCompat.Builder(context,"addis_messages_v1").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Addis Psychology").setContentText("New notification").build()
-  val notification=NotificationCompat.Builder(context,"addis_messages_v1").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("Addis Psychology").setContentText("You have a new message.").setContentIntent(pending).setAutoCancel(true).setSilent(engine.view().optJSONObject("call")?.optString("state")?.let{it!="ended"}?:false).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).build()
+  val publicVersion=NotificationCompat.Builder(context,"addis_messages_v1").setSmallIcon(R.drawable.addis_notification).setContentTitle("Addis Psychology").setContentText("New notification").build()
+  val notification=NotificationCompat.Builder(context,"addis_messages_v1").setSmallIcon(R.drawable.addis_notification).setContentTitle("Addis Psychology").setContentText("You have a new message.").setContentIntent(pending).setAutoCancel(true).setSilent(engine.view().optJSONObject("call")?.optString("state")?.let{it!="ended"}?:false).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).build()
   try{context.getSystemService(NotificationManager::class.java).notify(number,notification)}catch(_:SecurityException){}
   AddisNativeModule.emit("notification",mapOf("path" to path,"foreground" to engine.foreground.toString()))
  }
@@ -52,7 +52,7 @@ class AddisMessagingService:FirebaseMessagingService(){
  override fun onMessageReceived(message:RemoteMessage){val data=message.data;val engine=CallEngine.get(this);if(engine.store.user()!=data["recipient"])return
   if(data["type"]=="call"){
    val id=data["callId"]?:return;if(!Regex("[a-fA-F0-9-]{36}").matches(id))return
-   val valid=try{java.time.Instant.parse(data["expiresAt"]).toEpochMilli()>System.currentTimeMillis()}catch(_:Exception){false}
+   val valid=try{java.time.OffsetDateTime.parse(data["expiresAt"]).toInstant().toEpochMilli()>System.currentTimeMillis()}catch(_:Exception){false}
    val existing=engine.view().optJSONObject("call");if(existing!=null&&existing.optString("state")!="ended"){if(existing.optString("id")==id)engine.invitation(id);return};if(data["state"]=="ringing"&&valid){try{ContextCompat.startForegroundService(this,Intent(this,AddisCallService::class.java).putExtra("mode","prepare"));engine.invitation(id)}catch(_:Exception){Notifications.cancelCall(this)}}else if(engine.view().optJSONObject("call")?.optString("id")==id)engine.invitation(id)
   }else if(data["type"]=="message")Notifications.message(this,data)
  }

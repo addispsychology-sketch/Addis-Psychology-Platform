@@ -4,7 +4,7 @@ plugins {
 }
 group='com.addispsychology'
 version='1.0.0'
-android { namespace 'expo.modules.addisnative'; defaultConfig { versionCode 1; versionName '1.0.0' } }
+android { namespace 'expo.modules.addisnative'; defaultConfig { versionCode 1; versionName '1.0.0'; consumerProguardFiles 'consumer-rules.pro' } }
 dependencies {
  implementation 'com.google.firebase:firebase-messaging:26.0.3'
  implementation 'com.squareup.okhttp3:okhttp:4.12.0'

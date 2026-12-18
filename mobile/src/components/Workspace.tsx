@@ -26,6 +26,12 @@ export default function Workspace({ path }: { path: string }) {
   const [loading, setLoading] = useState(true),
     [error, setError] = useState("");
   useEffect(() => {
+    if (session)
+      web.current?.injectJavaScript(
+        `window.dispatchEvent(new CustomEvent('addis-native-session',{detail:${JSON.stringify(session)}}));true;`,
+      );
+  }, [session]);
+  useEffect(() => {
     const hardware = BackHandler.addEventListener("hardwareBackPress", () => {
       if (canBack.current) {
         web.current?.goBack();
@@ -68,7 +74,15 @@ export default function Workspace({ path }: { path: string }) {
       return;
     try {
       const data = JSON.parse(event.nativeEvent.data);
-      if (data.type === "viewed" && typeof data.conversation === "string")
+      if (data.type === "ready")
+        web.current?.injectJavaScript(
+          `window.dispatchEvent(new CustomEvent('addis-native-session',{detail:${JSON.stringify(session)}}));true;`,
+        );
+      else if (data.type === "authError")
+        setError(
+          "Your sign-in could not be restored. Please refresh or sign in again.",
+        );
+      else if (data.type === "viewed" && typeof data.conversation === "string")
         setViewed(data.conversation);
       else if (
         data.type === "call" &&
@@ -80,7 +94,8 @@ export default function Workspace({ path }: { path: string }) {
       } else if (
         data.type === "session" &&
         data.session?.user?.id === session.user.id &&
-        data.session.access_token !== session.access_token
+        data.session.access_token !== session.access_token &&
+        (data.session.expires_at || 0) >= (session.expires_at || 0)
       ) {
         const { error } = await supabase.auth.setSession({
           access_token: data.session.access_token,

@@ -25,7 +25,7 @@ class AddisNativeModule:Module(){
   AsyncFunction("showCall") {openCall()}
   AsyncFunction("endCall") {engine().end()}
   AsyncFunction("messageSound") {engine().messageTone()}
-  AsyncFunction("pendingPath") {val path=engine().store.pendingPath();engine().store.clearPath();path}
+  AsyncFunction("pendingPath") {val launch=appContext.currentActivity?.intent;val path=engine().store.pendingPath()?:launch?.getStringExtra("addis_path");launch?.removeExtra("addis_path");engine().store.clearPath();path}
   AsyncFunction("getCall") {engine().view().toString()}
   OnNewIntent {intent->intent.getStringExtra("addis_path")?.let{engine().store.pendingPath(it);emit("notification",mapOf("path" to it))}}
  }

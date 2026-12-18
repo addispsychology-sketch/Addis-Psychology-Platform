@@ -1,9 +1,9 @@
-# Addis Psychology Android source
+# Addis Psychology Android app
 
-**Source only.** The owner chose not to accept Google's Android SDK license on
-17 December 2026. No APK/AAB has been compiled or signed. TypeScript, lint, Expo
-configuration and web/backend tests do not verify native Kotlin compilation or
-actual Android delivery. Do not describe this as a tested Android release.
+The owner authorized Google's Android SDK license and local compilation on
+18 December 2026. This is a preview app for device testing, not a Play Store
+release. Source checks, APK signing and an app launch do not establish that
+locked-screen push delivery or two-way audio have passed the device tests below.
 
 ## What is implemented
 
@@ -49,7 +49,7 @@ Registration is authenticated and service-mediated, capped at ten installations
 per account. Queue jobs use leases, call-state checks and token pruning. Retries
 use the same event ID so devices can suppress duplicates.
 
-## Check source without accepting the Android SDK license
+## Source checks
 
 ```powershell
 npm ci
@@ -58,11 +58,47 @@ npm run lint
 npx expo-doctor
 ```
 
-These checks do not produce an installable app. Expo Go cannot test this custom
-native call/FCM module. A later APK build requires an authorized Android SDK/tool
-license setup, or a separately approved build environment. No cloud build was
-started to bypass the owner's source-only choice. EAS development/preview APK
-and production AAB profiles are provided in `eas.json` for that later stage.
+Expo Go cannot test this custom native call/FCM module. EAS development/preview
+APK and production AAB profiles are provided in `eas.json`; the local release
+builder is described below. Both paths require the applicable SDK licenses.
+
+## Signed local preview APK
+
+Requires Node dependencies, JDK 17, Android SDK platform/build tools required by
+the generated project, NDK 27.1.12297006 and CMake 3.22.1. Generate native folders
+with `npx expo prebuild --platform android --no-install`; do not edit generated
+Android files. Firebase configuration and public mobile environment variables
+must be supplied before prebuild.
+
+Run `./scripts/build-release.ps1` from PowerShell. It uses the repository's
+ignored `.local-tools` JDK, SDK and Gradle 9.4.1 when available; `JAVA_HOME`,
+`ANDROID_HOME`, `-Sdk` and `-SigningCredentials` can select an existing setup.
+The private credentials JSON has `keystore`, `password` and `alias` fields;
+the release alias is `addis-psychology`. Never commit this file or the keystore.
+The Gradle plugin refuses release tasks without the signing environment.
+
+On Windows, `.local-tools/ninja-1.13.2/ninja.exe` enables the checked-in Gradle
+initialization script. Use the official `ninja-build/ninja` v1.13.2 Windows
+archive, SHA-256
+`07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65`.
+This supports long paths and preserves C++ linker mode when CMake shortens the
+compiler filename in an SDK path containing spaces. It does not patch dependencies
+or the SDK. Use one consistent, real workspace path throughout a build.
+
+The default APK includes `arm64-v8a` and `x86_64`, for Android 9 or newer.
+The builder verifies the APK signature against the release keystore and writes
+`artifacts/android/Addis-Psychology-1.0.0.apk`, its public signing certificate,
+and `release.json` containing checksums and ABI information. These generated
+artifacts are ignored by Git. Keep a separate private backup of the signing key
+and password; losing them prevents compatible updates to installed APKs.
+
+For BlueStacks, use a 64-bit Android 9 or newer instance and its **Install APK**
+button, or drag the APK onto the player. Sign in with an existing Supabase
+account or create an account; approved therapists retain their existing role.
+Enable private alerts in the app, grant microphone permission when calling, and
+allow microphone access in Windows/BlueStacks. The Android instance must be
+running to receive notifications. Closing BlueStacks itself is different from
+closing the Android app; it stops the entire virtual phone.
 
 ## Required acceptance tests before distributing an APK
 

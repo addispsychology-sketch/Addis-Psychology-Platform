@@ -1,0 +1,21 @@
+// The older Ninja bundled with CMake 3.22 cannot handle Windows long paths.
+// Supply a verified current Ninja without modifying the Android SDK or packages.
+gradle.beforeProject { candidate ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+        candidate.plugins.withId(pluginId) {
+            candidate.extensions.getByName('androidComponents').finalizeDsl { android ->
+                def ninja = System.getenv('ADDIS_NINJA_PATH')
+                if (ninja) {
+                    android.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                        '-DCMAKE_MAKE_PROGRAM=' + ninja.replace('\\', '/')
+                    )
+                    // CMake shortens clang++.exe to CLANG_~1.EXE when the SDK
+                    // path contains spaces. Explicit mode preserves C++ linking.
+                    android.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                        '-DCMAKE_CXX_FLAGS=--driver-mode=g++'
+                    )
+                }
+            }
+        }
+    }
+}

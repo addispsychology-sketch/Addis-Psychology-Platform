@@ -1,3 +1,4 @@
+/* global __dirname */
 const fs = require("node:fs");
 const path = require("node:path");
 const firebase = fs.existsSync(path.join(__dirname, "google-services.json"));
@@ -23,7 +24,7 @@ module.exports = {
   plugins: [
     "expo-router",
     "expo-secure-store",
-    "expo-build-properties",
+    ["expo-build-properties", { android: { minSdkVersion: 28 } }],
     "expo-asset",
     [
       "expo-audio",

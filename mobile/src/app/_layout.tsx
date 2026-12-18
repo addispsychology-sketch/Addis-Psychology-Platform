@@ -21,7 +21,10 @@ function Routes() {
       if (path) open(path);
     });
     const event = Native.addListener("notification", (event) => {
-      if (event.foreground !== "true" && event.path) open(event.path);
+      // Delivery can wake JS in the background. Only a user-tap event has no
+      // foreground flag; consume its saved path once, including cold launches.
+      if (event.foreground === undefined && event.path)
+        void Native.pendingPath().then((path) => open(path || event.path));
     });
     return () => event.remove();
   }, [ready, userId]);
